@@ -1,21 +1,42 @@
-import React from 'react';
-import { View, Text, StyleSheet, Image } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
+// 👇 This connects Developer 1 (UI) to Developer 2 (Backend)
+import { createRoom } from '../services/RoomService'; 
 
 export default function Home() {
   const router = useRouter();
+  // 👇 State to handle network delay (prevent double-taps)
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleCreateRoom = () => {
-    // Generate a random ID for now (logic comes later)
-    const roomId = Math.floor(1000 + Math.random() * 9000); 
-    router.push(`/lobby/${roomId}`);
+  // 🔗 THE SYNC LOGIC
+  const handleCreateRoom = async () => {
+    if (isLoading) return; // Prevent spam clicking
+    setIsCreating(true);
+
+    try {
+      // 1. Call Dev 2's Backend Function
+      // We default to 'duel' mode for now, or you can add a picker later
+      const newRoomId = await createRoom('duel'); 
+      
+      console.log("Room Created:", newRoomId);
+
+      // 2. Navigate to Dev 1's Lobby Screen with REAL ID
+      router.push(`/lobby/${newRoomId}`);
+      
+    } catch (error) {
+      Alert.alert("Error", "Could not connect to Overtap Servers.");
+      console.error(error);
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const handleJoinRoom = () => {
-    // Ideally this opens a modal input, for now we simulate joining room 1234
-    router.push('/lobby/1234');
+    // Navigate to a dedicated Join Screen where they type the code
+    router.push('/join'); 
   };
 
   return (
@@ -30,23 +51,26 @@ export default function Home() {
       {/* Menu Actions */}
       <View style={styles.menu}>
         <CartoonButton 
-          title="Create Room" 
-          onPress={handleCreateRoom} 
+          title={isLoading ? "Creating..." : "Create Room"} 
+          onPress={handleCreateRoom}
+          disabled={isLoading} // Gray out if loading
         />
         
         <CartoonButton 
           title="Join Room" 
           onPress={handleJoinRoom} 
+          disabled={isLoading}
         />
         
         <CartoonButton 
           title="Settings" 
-          variant="danger" // Using the accent color for secondary actions
-          onPress={() => console.log('Settings Pressed')} 
+          variant="danger" 
+          onPress={() => router.push('/settings')} 
+          disabled={isLoading}
         />
       </View>
 
-      <Text style={styles.footer}>v1.0.0 - Alpha</Text>
+      <Text style={styles.footer}>v0.1.0 - Dev Branch</Text>
     </ScreenWrapper>
   );
 }
@@ -69,7 +93,7 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.2)',
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 1,
-    fontStyle: 'italic', // Adds to the "Speed" feel
+    fontStyle: 'italic', 
   },
   subtitle: {
     fontSize: 48,
@@ -83,6 +107,7 @@ const styles = StyleSheet.create({
   menu: {
     width: '100%',
     maxWidth: 300,
+    gap: 15, // 👇 Adds space between buttons automatically
   },
   footer: {
     position: 'absolute',
