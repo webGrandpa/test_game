@@ -1,41 +1,53 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+import { View, StyleSheet, SafeAreaView, Platform, StatusBar, ImageBackground } from 'react-native';
+import BottomBannerAd from './BottomBannerAd'; 
 
-const ScreenWrapper = ({ children, style }) => {
-  return (
-    <View style={styles.container}>
-      <StatusBar style="dark" />
-      {/* Gradient: Electric Blue #4FACFE to slightly lighter Blue/White mix */}
-      <LinearGradient
-        // Defined Primary Gradient + Fade to White for the "Casual" feel
-        colors={['#4FACFE', '#00F2FE', '#FFFFFF']} 
-        locations={[0, 0.4, 1]}
-        style={styles.background}
-      />
-      <SafeAreaView style={[styles.safeArea, style]}>
-        {children}
-      </SafeAreaView>
-    </View>
-  );
+const BACKGROUNDS = {
+  home: require('../assets/images/bg_home.jpeg'),
+  duel: require('../assets/images/bg_duel.jpeg'),
+  party: require('../assets/images/bg_party.jpeg'),
+  bill_split: require('../assets/images/bg_bill.jpeg'),
+  results: require('../assets/images/bg_results.jpeg'),
+  default: require('../assets/images/bg_home.jpeg'), 
 };
 
+export default function ScreenWrapper({ children, style, variant = 'default' }) {
+  const bgSource = BACKGROUNDS[variant] || BACKGROUNDS.default;
+
+  return (
+    <ImageBackground source={bgSource} style={styles.background} resizeMode="cover">
+      <View style={styles.overlay}>
+        <SafeAreaView style={styles.safeArea}>
+          
+          {/* 👇 FIX: Apply 'style' here so your screens can center themselves again */}
+          <View style={[{ flex: 1, width: '100%' }, style]}> 
+            {children}
+          </View>
+
+          {/* 💰 Bottom Banner Ad (Always sits at bottom) */}
+          <BottomBannerAd /> 
+
+        </SafeAreaView>
+      </View>
+      <StatusBar barStyle="light-content" />
+    </ImageBackground>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
   background: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#4FACFE', 
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0, 0.4)', 
   },
   safeArea: {
     flex: 1,
+    paddingTop: Platform.OS === 'android' ? 35 : 0, 
+    alignItems: 'center', 
   },
 });
-
-export default ScreenWrapper;

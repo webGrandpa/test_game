@@ -12,61 +12,66 @@ export default function LobbyScreen() {
   const [roomData, setRoomData] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   
-  // 🔒 SECURITY FLAGS
   const hasJoinedGame = useRef(false); 
   const isSuccessfullyJoined = useRef(false);
 
   useEffect(() => {
     let unsubscribe = null;
 
-    const initLobby = async () => {
-      // 👇 FIX: Wait until we actually have the Room Code!
+    const initLobbyAndListen = async () => {
       if (!id) return;
 
       try {
-        console.log("Attempting to join room:", id); // Debug Log
         const name = await AsyncStorage.getItem('userName') || 'Unknown';
         setCurrentUser(name);
         
         // 1. Join Room
         const newPlayerId = await RoomService.joinRoom(id, name);
-        
-        // ✅ SUCCESS
         isSuccessfullyJoined.current = true;
         await AsyncStorage.setItem('currentUserId', newPlayerId);
 
+        // 2. Listen
+        unsubscribe = RoomService.listenToRoom(id, (data) => {
+          if (hasJoinedGame.current) return; 
+
+          if (data) {
+            setRoomData(data);
+
+            // 👇 AUTO-START LOGIC
+            const playerCount = data.players ? data.players.length : 0;
+            const amIHost = data.players && data.players[0].name === name;
+
+            if (data.status === 'waiting' && amIHost) {
+               // A: Online Duel (Auto-start at 2)
+               if (data.gameMode === 'online_duel' && playerCount === 2) {
+                 RoomService.updateRoomStatus(id, 'playing');
+               }
+               // B: Online Royale (Auto-start at 10)
+               if (data.gameMode === 'online_royale' && playerCount === 10) {
+                 RoomService.updateRoomStatus(id, 'playing');
+               }
+            }
+
+            if (data.status === 'playing' && isSuccessfullyJoined.current) {
+              hasJoinedGame.current = true;
+              router.replace(`/game/${id}`);
+            }
+          }
+        });
+
       } catch (error) {
-        console.error("Join Error:", error); // Debug Log
+        console.error("Join Error:", error);
         Alert.alert("Access Denied", error.message || "Could not join room.");
         router.replace('/'); 
       }
     };
 
-    const setupListener = () => {
-       if (!id) return; // Don't listen to nothing
-
-       unsubscribe = RoomService.listenToRoom(id, (data) => {
-        if (hasJoinedGame.current) return; 
-
-        if (data) {
-          setRoomData(data);
-
-          // Only navigate if we are officially part of the team
-          if (data.status === 'playing' && isSuccessfullyJoined.current) {
-            hasJoinedGame.current = true;
-            router.replace(`/game/${id}`);
-          }
-        }
-      });
-    };
-
-    initLobby();
-    setupListener();
+    initLobbyAndListen();
 
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [id]); // This ensures it re-runs once 'id' is ready
+  }, [id]);
 
   const handleStartGame = async () => {
     if (!roomData) return;
@@ -76,27 +81,55 @@ export default function LobbyScreen() {
   if (!roomData) return (
     <ScreenWrapper style={styles.center}>
       <ActivityIndicator size="large" color="#fff" />
-      <Text style={styles.loadingText}>Connecting to Room {id}...</Text>
+      <Text style={styles.loadingText}>Connecting...</Text>
     </ScreenWrapper>
   );
 
   const isHost = roomData.players && roomData.players.length > 0 && roomData.players[0].name === currentUser;
-  const isBillMode = roomData.gameMode === 'bill_split';
+  const isOnlineDuel = roomData.gameMode === 'online_duel';
+  const isOnlineRoyale = roomData.gameMode === 'online_royale';
+  const playerCount = roomData.players.length;
+
+  // 👇 LOGIC FIX: When can the Host see the Start Button?
+  let canHostStart = isHost;
+
+  // 1. In Online 1v1, Host CANNOT start if alone. Must wait for auto-start or 2nd player.
+  if (isOnlineDuel && playerCount < 2) canHostStart = false;
+
+  // 2. In Royale, Host CANNOT start if alone. Must wait for at least 1 opponent.
+  // (But they CAN start early with 3, 4, 5 players if they want)
+  if (isOnlineRoyale && playerCount < 2) canHostStart = false;
+
+  
+  // Decide what text to show if waiting
+  let waitingText = "Waiting for Host...";
+  if (isOnlineDuel) waitingText = "Searching for opponent...";
+  if (isOnlineRoyale) waitingText = `Waiting for players (${playerCount}/10)...`;
+  // If I am Host but blocked from starting (e.g. alone in Royale)
+  if (isHost && !canHostStart) waitingText = "Waiting for opponents...";
 
   return (
     <ScreenWrapper style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.roomCodeLabel}>ROOM CODE</Text>
+        <Text style={styles.roomCodeLabel}>
+          {(isOnlineDuel || isOnlineRoyale) ? "MATCHMAKING" : "ROOM CODE"}
+        </Text>
         <Text style={styles.roomCode}>{id}</Text>
         
-        {isBillMode && roomData.totalBill && (
+        {isOnlineRoyale && (
+          <View style={styles.billBadge}>
+            <Text style={styles.billText}>🏆 10 PLAYERS 🏆</Text>
+          </View>
+        )}
+
+        {roomData.gameMode === 'bill_split' && roomData.totalBill && (
           <View style={styles.billBadge}>
             <Text style={styles.billText}>💰 BILL: ${roomData.totalBill}</Text>
           </View>
         )}
       </View>
 
-      <Text style={styles.label}>PLAYERS ({roomData.players.length})</Text>
+      <Text style={styles.label}>PLAYERS ({playerCount})</Text>
       
       <FlatList
         data={roomData.players}
@@ -114,13 +147,19 @@ export default function LobbyScreen() {
       />
 
       <View style={styles.footer}>
-        {isHost ? (
+        {/* LOGIC: Show Button ONLY if Host AND satisfied conditions */}
+        {canHostStart ? (
           <CartoonButton title="START GAME" onPress={handleStartGame} />
         ) : (
           <View style={styles.waitingBadge}>
             <ActivityIndicator color="white" style={{ marginRight: 10 }} />
-            <Text style={styles.waitingText}>Waiting for Host to start...</Text>
+            <Text style={styles.waitingText}>{waitingText}</Text>
           </View>
+        )}
+        
+        {/* Hint for Royale Host */}
+        {canHostStart && isOnlineRoyale && playerCount < 10 && (
+           <Text style={styles.hint}>Waiting for more... or Start now!</Text>
         )}
       </View>
     </ScreenWrapper>
@@ -149,5 +188,6 @@ const styles = StyleSheet.create({
   footer: { marginTop: 20, marginBottom: 40 },
   waitingBadge: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.2)', padding: 15, borderRadius: 15 },
   waitingText: { color: 'white', fontSize: 16, fontWeight: '600', fontStyle: 'italic' },
+  hint: { color: 'white', textAlign: 'center', marginTop: 10, opacity: 0.8 },
   loadingText: { color: 'white', marginTop: 10, fontSize: 18 }
 });

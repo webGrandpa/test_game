@@ -1,52 +1,150 @@
-import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Text, TouchableWithoutFeedback, StyleSheet, View, Animated, Platform } from 'react-native';
+import SoundService from '../services/SoundService';
 
-const CartoonButton = ({ title, onPress, variant = 'primary', style }) => {
-  
-  // Color configuration based on the Style Guide
-  const backgroundColor = variant === 'danger' ? '#FF6B6B' : '#4FACFE';
-  const textColor = '#FFFFFF';
+export default function CartoonButton({ title, onPress, variant = 'primary', style, textStyle, disabled }) {
+  const pressAnim = useRef(new Animated.Value(0)).current;
+
+  const colors = {
+    primary:   { front: '#FFD700',  text: '#FFFFFF' }, // Gold
+    secondary: { front: '#4FACFE',  text: '#FFFFFF' }, // Blue
+    danger:    { front: '#FF6B6B',  text: '#FFFFFF' }, // Red
+    success:   { front: '#4CD964',  text: '#FFFFFF' }, // Green
+    disabled:  { front: '#BDC3C7',  text: '#FFFFFF' }, // Grey
+  };
+
+  const theme = disabled ? colors.disabled : (colors[variant] || colors.primary);
+
+  const handlePressIn = () => {
+    if (disabled) return;
+    SoundService.play('tap'); 
+    SoundService.vibrate('light'); 
+    Animated.spring(pressAnim, {
+      toValue: 1,
+      useNativeDriver: false,
+      speed: 30,
+      bounciness: 0,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    if (disabled) return;
+    Animated.spring(pressAnim, {
+      toValue: 0,
+      useNativeDriver: false,
+      speed: 20,
+      bounciness: 8,
+    }).start();
+  };
+
+  const translateY = pressAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 8]
+  });
+
+  const shadowHeight = pressAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 4]
+  });
+
+  const scale = pressAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.98] 
+  });
 
   return (
-    <TouchableOpacity 
-      onPress={onPress} 
-      activeOpacity={0.8} 
-      style={[styles.buttonContainer, style]}
+    <TouchableWithoutFeedback
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      disabled={disabled}
     >
-      <View style={[styles.buttonFace, { backgroundColor }]}>
-        <Text style={[styles.text, { color: textColor }]}>
-          {title.toUpperCase()}
-        </Text>
+      <View style={[styles.container, style, disabled && styles.disabledContainer]}>
+        
+        {/* SHADOW BASE */}
+        <Animated.View style={[
+          styles.shadowLayer, 
+          { 
+            backgroundColor: theme.shadow,
+            height: shadowHeight, 
+            width: '98%',
+            alignSelf: 'center'
+          }
+        ]} />
+        
+        {/* BUTTON FACE */}
+        <Animated.View style={[
+            styles.buttonFace,
+            { 
+              backgroundColor: theme.front,
+              transform: [{ translateY }, { scale }]
+            }
+        ]}>
+          
+          {/* SHINE highlight */}
+          <View style={styles.shine} />
+
+          {/* TEXT with White Glow */}
+          <Text style={[
+            styles.text, 
+            textStyle, 
+            { textShadowColor: 'rgba(255, 255, 255, 0.25)' } // 👈 Small white shadow, low opacity
+          ]}>
+            {title}
+          </Text>
+
+        </Animated.View>
       </View>
-    </TouchableOpacity>
+    </TouchableWithoutFeedback>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  buttonContainer: {
-    marginVertical: 10,
+  container: {
     width: '100%',
-    // Shadow logic for "Clickable" feel
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 0, // Hard shadow for cartoon look
-    elevation: 6,
+    height: 80,
+    marginVertical: 6,
+    justifyContent: 'flex-start',
+  },
+  disabledContainer: {
+    opacity: 0.7,
+  },
+  shadowLayer: {
+    position: 'absolute',
+    bottom: 0,
+    borderBottomLeftRadius: 25,
+    borderBottomRightRadius: 25,
   },
   buttonFace: {
-    borderRadius: 25, // Pill shape
-    borderWidth: 3,
-    borderColor: '#FFFFFF', // Thick white border
-    paddingVertical: 15,
-    paddingHorizontal: 20,
+    width: '100%',
+    height: 68,
+    borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 0, // 👈 Deleted Underline (Border)
+    
+    // Slight elevation for depth
+    ...Platform.select({
+        ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 2 },
+        android: { elevation: 2 }
+    }),
+  },
+  shine: {
+    position: 'absolute',
+    top: 4,
+    width: '90%',
+    height: 25,
+    backgroundColor: 'rgba(255,255,255,0.25)', 
+    borderRadius: 20,
   },
   text: {
-    fontSize: 18,
-    fontWeight: '800', // "Chunky" text
-    letterSpacing: 1.5,
+    fontSize: 24,
+    fontWeight: '900',
+    color: 'white',
+    letterSpacing: 2,
+    marginTop: 2,
+    // 👈 White Shadow Settings
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
 });
-
-export default CartoonButton;

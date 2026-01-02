@@ -1,100 +1,132 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform, ScrollView, Keyboard, Image } from 'react-native';
 import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import RoomService from '../services/RoomService'; 
+import MatchmakingService from '../services/MatchmakingService'; 
+
+// 🖼️ ICON MAPPING
+const MODE_ICONS = {
+  online_duel:   require('../assets/images/modes/mode_online_1v1.png'),
+  online_royale: require('../assets/images/modes/mode_royale.png'),
+  duel:          require('../assets/images/modes/mode_private_duel.png'),
+  party:         require('../assets/images/modes/mode_party.png'),
+  bill_split:    require('../assets/images/modes/mode_bill.png'),
+};
 
 export default function CreateRoom() {
   const router = useRouter();
   const [selectedMode, setSelectedMode] = useState('duel'); 
   const [billAmount, setBillAmount] = useState('');
+  const [customStake, setCustomStake] = useState(''); 
   const [isCreating, setIsCreating] = useState(false);
+
+  const SUGGESTIONS = ["Clean Room 🧹", "Wash Dishes 🍽️", "Coffee ☕", "Buy Lunch 🍔", "20 Pushups 💪", "Trash 🗑️"];
+
+  let bgVariant = 'home';
+  if (selectedMode.includes('duel')) bgVariant = 'duel';
+  else if (selectedMode.includes('party') || selectedMode.includes('royale')) bgVariant = 'party';
+  else if (selectedMode === 'bill_split') bgVariant = 'bill_split';
 
   const handleCreate = async () => {
     if (isCreating) return;
-    
-    // 👇 FIX: Close keyboard so it doesn't get stuck open
     Keyboard.dismiss(); 
-
-    // Validation
     if (selectedMode === 'bill_split' && (!billAmount || parseFloat(billAmount) <= 0)) {
       Alert.alert("Missing Amount", "Please enter the total bill amount.");
       return;
     }
-
+    let finalStake = customStake;
+    if ((selectedMode === 'duel' || selectedMode === 'party') && !finalStake) {
+      finalStake = "Bragging Rights"; 
+    }
     setIsCreating(true);
-
     try {
-      const roomId = await RoomService.createRoom(selectedMode, billAmount);
+      const name = await AsyncStorage.getItem('userName') || 'Unknown';
+      let roomId;
+      if (selectedMode === 'online_duel' || selectedMode === 'online_royale') {
+         roomId = await MatchmakingService.findOrCreateMatch(name, selectedMode);
+      } else {
+         roomId = await RoomService.createRoom(selectedMode, billAmount, finalStake);
+      }
       router.replace(`/lobby/${roomId}`);
     } catch (error) {
-      console.error(error);
-      Alert.alert("Error", "Could not create room.");
       setIsCreating(false);
     }
   };
 
-  const ModeCard = ({ mode, title, emoji, subtitle }) => {
+  const ModeCard = ({ mode, title, icon, subtitle }) => {
     const isSelected = selectedMode === mode;
     return (
       <TouchableOpacity 
         activeOpacity={0.9}
         onPress={() => setSelectedMode(mode)}
-        style={[styles.card, isSelected ? styles.cardSelected : styles.cardInactive]}
+        style={[styles.card, isSelected && styles.cardSelected]}
       >
-        <Text style={styles.cardEmoji}>{emoji}</Text>
-        <Text style={[styles.cardTitle, isSelected && styles.textSelected]}>{title}</Text>
-        <Text style={styles.cardSubtitle}>{subtitle}</Text>
-        {isSelected && <View style={styles.checkMark}><Text style={styles.checkText}>✓</Text></View>}
+        <Image source={icon} style={styles.cardIcon} resizeMode="contain" />
+        <View style={styles.cardTextContainer}>
+            <Text style={[styles.cardTitle, isSelected && styles.textSelected]}>{title}</Text>
+            <Text style={styles.cardSubtitle}>{subtitle}</Text>
+        </View>
+        {isSelected && <View style={styles.checkRing} />}
       </TouchableOpacity>
     );
   };
 
   return (
-    <ScreenWrapper>
+    <ScreenWrapper variant={bgVariant}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           
-          <View style={styles.header}>
-            <Text style={styles.title}>SELECT MODE</Text>
+          <Text style={styles.headerTitle}>SELECT MODE</Text>
+
+          <View style={styles.glassContainer}>
+            <Text style={styles.sectionLabel}>ONLINE MATCHMAKING</Text>
+            <View style={styles.grid}>
+              <ModeCard mode="online_duel" title="1 vs 1" icon={MODE_ICONS.online_duel} subtitle="Quick Match" />
+              <ModeCard mode="online_royale" title="ROYALE" icon={MODE_ICONS.online_royale} subtitle="10 Players" />
+            </View>
+
+            <Text style={styles.sectionLabel}>PRIVATE ROOMS</Text>
+            <View style={styles.grid}>
+              <ModeCard mode="duel" title="DUEL" icon={MODE_ICONS.duel} subtitle="Private 1v1" />
+              <ModeCard mode="party" title="PARTY" icon={MODE_ICONS.party} subtitle="Group Fun" />
+            </View>
+            <View style={{marginTop: 8}}>
+              <ModeCard mode="bill_split" title="BILL SPLIT" icon={MODE_ICONS.bill_split} subtitle="Loser Pays" />
+            </View>
           </View>
 
-          {/* MODE CARDS */}
-          <View style={styles.grid}>
-            {/* 1. DUEL */}
-            <ModeCard 
-              mode="duel" 
-              title="DUEL" 
-              emoji="⚔️" 
-              subtitle="1 vs 1"
-            />
-            {/* 2. PARTY */}
-            <ModeCard 
-              mode="party" 
-              title="PARTY" 
-              emoji="🎉" 
-              subtitle="30+ Players"
-            />
-          </View>
+          {/* STAKE INPUT */}
+          {(selectedMode === 'duel' || selectedMode === 'party') && (
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>WHAT IS THE STAKE?</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g. Loser buys dinner..."
+                placeholderTextColor="#999"
+                value={customStake}
+                onChangeText={setCustomStake}
+              />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+                {SUGGESTIONS.map((hint, i) => (
+                  <TouchableOpacity key={i} style={styles.chip} onPress={() => setCustomStake(hint)}>
+                    <Text style={styles.chipText}>{hint}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          )}
 
-          {/* 3. BILL SPLIT (Full Width) */}
-          <View style={styles.fullWidthCard}>
-             <ModeCard 
-              mode="bill_split" 
-              title="BILL SPLIT" 
-              emoji="🧾" 
-              subtitle="Loser Pays"
-            />
-          </View>
-
+          {/* MONEY INPUT */}
           {selectedMode === 'bill_split' && (
             <View style={styles.inputContainer}>
               <Text style={styles.inputLabel}>TOTAL AMOUNT ($)</Text>
               <TextInput
-                style={styles.input}
+                style={styles.moneyInput}
                 placeholder="0.00"
-                placeholderTextColor="rgba(0,0,0,0.3)"
+                placeholderTextColor="#ccc"
                 keyboardType="numeric"
                 value={billAmount}
                 onChangeText={setBillAmount}
@@ -104,10 +136,13 @@ export default function CreateRoom() {
 
           <View style={styles.footer}>
             <CartoonButton 
-              title={isCreating ? "CREATING..." : "CREATE ROOM"} 
+              title={isCreating ? "LOADING..." : (selectedMode.startsWith('online') ? "FIND MATCH" : "CREATE ROOM")} 
               onPress={handleCreate}
               style={{ opacity: isCreating ? 0.7 : 1 }}
             />
+            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <Text style={styles.backButtonText}>BACK TO MENU</Text>
+            </TouchableOpacity>
           </View>
 
         </ScrollView>
@@ -117,27 +152,92 @@ export default function CreateRoom() {
 }
 
 const styles = StyleSheet.create({
-  scrollContent: { flexGrow: 1, padding: 20, justifyContent: 'center' },
-  header: { alignItems: 'center', marginBottom: 20 },
-  title: { fontSize: 28, fontWeight: '900', color: '#FFFFFF' },
-  
-  grid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 },
-  fullWidthCard: { marginBottom: 30 },
+  scrollContent: { 
+    padding: 15, // 👈 Reduced padding from 20
+    paddingBottom: 30 
+  },
+  headerTitle: { 
+    fontFamily: 'TitanOne_400Regular', 
+    fontSize: 32, color: 'white', textAlign: 'center', 
+    marginBottom: 15, // 👈 Reduced margin from 20
+    textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: {width: 2, height: 2}, textShadowRadius: 5
+  },
 
-  card: { width: '48%', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 15, alignItems: 'center', justifyContent: 'center', height: 140, borderWidth: 4, borderColor: 'transparent' },
-  cardInactive: { opacity: 0.8 },
-  cardSelected: { borderColor: '#FFD700', transform: [{ scale: 1.02 }], opacity: 1 },
+  glassContainer: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 24, 
+    padding: 12, // 👈 Reduced padding from 15
+    marginBottom: 15, // 👈 Reduced margin from 20
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)'
+  },
+  sectionLabel: { 
+    fontFamily: 'TitanOne_400Regular', 
+    color:'rgba(255,255,255,0.5)', fontSize: 14, 
+    marginBottom: 8, // 👈 Reduced margin from 10
+    marginTop: 5, letterSpacing: 1 
+  },
+
+  grid: { 
+    flexDirection: 'row', justifyContent: 'space-between', 
+    gap: 8 // 👈 Reduced gap from 10
+  },
   
-  cardEmoji: { fontSize: 32, marginBottom: 5 },
-  cardTitle: { fontSize: 16, fontWeight: 'bold', color: '#333' },
-  cardSubtitle: { fontSize: 12, color: '#888', fontWeight: '600' },
+  // Card Styling
+  card: { 
+    flex: 1, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 20, 
+    padding: 8, // 👈 Reduced padding from 10
+    alignItems: 'center', justifyContent: 'center', 
+    minHeight: 50, // 👈 Reduced minHeight from 160
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3
+  },
+  cardSelected: { 
+    backgroundColor: 'rgba(255,255,255,0.7)', 
+    transform: [{scale: 1.02}],
+    borderWidth: 3, borderColor: '#FFD700'
+  },
+  cardIcon: { 
+    width: 150, height: 150, 
+    marginTop: -35,
+    marginBottom: -35, // 👈 Reduced margin from 8
+    shadowColor: '#000', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.2, shadowRadius: 4,
+  }, 
+  cardTextContainer: { alignItems: 'center' },
+  cardTitle: { fontFamily: 'TitanOne_400Regular', fontSize: 13, color: '#444', textAlign: 'center' },
   textSelected: { color: '#000' },
+  cardSubtitle: { fontSize: 10, color: '#888', fontWeight: '600', textAlign: 'center', marginTop: 2 },
   
-  checkMark: { position: 'absolute', top: 10, right: 10, backgroundColor: '#FFD700', width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  checkText: { color: '#FFF', fontWeight: 'bold' },
+  checkRing: { position: 'absolute', top: 6, right: 6, width: 12, height: 12, borderRadius: 6, backgroundColor: '#FFD700' },
 
-  inputContainer: { marginBottom: 30, width: '100%', alignItems: 'center' },
-  inputLabel: { color: '#FFFFFF', fontWeight: 'bold', marginBottom: 10 },
-  input: { backgroundColor: '#FFFFFF', width: '80%', height: 60, borderRadius: 30, textAlign: 'center', fontSize: 24, fontWeight: 'bold', color: '#333', borderWidth: 3, borderColor: '#4FACFE' },
-  footer: { marginTop: 'auto' },
+  // Inputs
+  inputContainer: { 
+    marginBottom: 15, // 👈 Reduced margin from 20
+    alignItems: 'center' 
+  },
+  inputLabel: { 
+    fontFamily: 'TitanOne_400Regular',
+    color: 'white', fontSize: 16, marginBottom: 8, 
+    textShadowColor: 'black', textShadowRadius: 2 
+  },
+  
+  textInput: { 
+    backgroundColor: 'white', width: '100%', height: 55, borderRadius: 27.5, 
+    paddingHorizontal: 25, fontSize: 18, fontWeight: '600', color: '#333',
+    shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 5, elevation: 5
+  },
+  moneyInput: { 
+    backgroundColor: 'white', width: 200, height: 70, borderRadius: 35, 
+    textAlign: 'center', fontSize: 32, fontWeight: '900', color: '#4FACFE',
+    borderWidth: 4, borderColor: '#4FACFE', fontFamily: 'TitanOne_400Regular'
+  },
+
+  chipsRow: { marginTop: 12, height: 40 }, // 👈 Reduced margin from 15
+  chip: { 
+    backgroundColor: 'rgba(0,0,0,0.4)', paddingHorizontal: 16, paddingVertical: 8, 
+    borderRadius: 20, marginRight: 8 
+  },
+  chipText: { color: 'white', fontWeight: 'bold', fontSize: 13 },
+
+  footer: { marginTop: 5, width: '100%', alignItems: 'center' }, // 👈 Reduced margin from 10
+  backButton: { marginTop: 12, padding: 10 }, // 👈 Reduced margin from 15
+  backButtonText: { color: 'rgba(255,255,255,0.7)', fontWeight: 'bold', fontSize: 12 }
 });
