@@ -1,72 +1,63 @@
-// utils/gameMath.js
-
-/**
- * Calculates how much each player pays based on an Inverse Weighted formula.
- * The higher the score, the less they pay.
- * * @param {Array} playersArray - Array of player objects: [{ id: 'abc', score: 150, name: 'P1' }, ...]
- * @param {number} totalBill - The total amount to split (e.g., 50.00)
- * @returns {Array} - The playersArray with an added 'amountToPay' property.
- */
 export const calculateBillSplit = (playersArray, totalBill) => {
   if (!playersArray || playersArray.length === 0) return [];
-  if (totalBill <= 0) return playersArray.map(p => ({ ...p, amountToPay: 0 }));
+  const numericBill = parseFloat(totalBill);
+  if (isNaN(numericBill) || numericBill <= 0) return playersArray.map(p => ({ ...p, amountToPay: "0.00" }));
 
-  // 1. Find the Max Score in the lobby
-  const maxScore = Math.max(...playersArray.map((p) => p.score));
+  // 1. Calculate Total Taps in the Room
+  const totalRoomTaps = playersArray.reduce((sum, p) => sum + p.score, 0);
 
-  // 2. Calculate Inverse Weights
-  // Formula: Weight = (MaxScore - PlayerScore) + 1
-  // +1 prevents 0 weight for the winner
-  const playersWithWeights = playersArray.map((player) => {
-    const weight = maxScore - player.score + 1;
-    return { ...player, weight };
-  });
+  // Safety: If nobody tapped, split equally
+  if (totalRoomTaps === 0) {
+    const equalShare = (numericBill / playersArray.length).toFixed(2);
+    return playersArray.map(p => ({ ...p, amountToPay: equalShare }));
+  }
 
-  // 3. Sum all weights
-  const totalWeight = playersWithWeights.reduce((sum, p) => sum + p.weight, 0);
-
-  // 4. Calculate raw share based on weight
-  let calculatedPlayers = playersWithWeights.map((player) => {
-    // rawShare is the precise floating point number
-    const rawShare = (player.weight / totalWeight) * totalBill;
-    return { ...player, rawShare };
-  });
-
-  // 5. Handle Currency Rounding (The "Penny Problem")
-  // We floor values to 2 decimals first to ensure we don't overcharge.
-  let currentTotal = 0;
+  // 2. Calculate "Inverse Share"
+  // If I tapped A LOT, my inverse share is LOW.
+  // Formula: (TotalRoomTaps - MyTaps)
+  // Note: For 2 players, this flips the percentages perfectly.
+  // For 3+ players, we need to normalize differently, but this standard inverse works well for fairness.
   
+  const playersWithInverse = playersArray.map(p => {
+    // If there are > 2 players, we sum (Total - Score) for everyone to get the denominator
+    // Inverse Score = TotalRoomTaps - MyScore
+    return { ...p, inverseScore: totalRoomTaps - p.score };
+  });
+
+  const sumInverseScores = playersWithInverse.reduce((sum, p) => sum + p.inverseScore, 0);
+
+  // 3. Distribute Bill
+  let calculatedPlayers = playersWithInverse.map(p => {
+    // If one person did 100% of taps (sumInverse = 0 for others), handle gracefully
+    const ratio = sumInverseScores === 0 ? (1/playersArray.length) : (p.inverseScore / sumInverseScores);
+    return { ...p, rawShare: ratio * numericBill };
+  });
+
+  // 4. Rounding & Pennies
+  let currentTotal = 0;
   calculatedPlayers = calculatedPlayers.map(p => {
     const formattedAmount = Math.floor(p.rawShare * 100) / 100;
     currentTotal += formattedAmount;
     return { ...p, amountToPay: formattedAmount };
   });
 
-  // 6. Distribute the remainder (cents left over)
-  // Because we floored down, currentTotal will be slightly less than totalBill
-  let remainder = totalBill - currentTotal;
-  
-  // Fix floating point precision on remainder (e.g. 0.0099999 -> 0.01)
+  let remainder = numericBill - currentTotal;
   remainder = Math.round(remainder * 100) / 100;
-
-  // Give the remainder pennies to the players with the highest "decimal remainder"
-  // or simply the ones paying the most (the losers) to be fair.
-  // Here, we simply add 0.01 to the first few players until remainder is gone.
   let i = 0;
-  while (remainder > 0.001) { // while remainder > 0 cents
+  
+  // Give pennies to those paying the most (fairness)
+  calculatedPlayers.sort((a,b) => b.rawShare - a.rawShare);
+  
+  while (remainder > 0.001) {
     calculatedPlayers[i].amountToPay += 0.01;
-    // Fix precision again after addition
-    calculatedPlayers[i].amountToPay = Math.round(calculatedPlayers[i].amountToPay * 100) / 100;
-    
     remainder -= 0.01;
     i = (i + 1) % calculatedPlayers.length;
   }
 
-  // Return cleaned array (remove temp properties)
-  return calculatedPlayers.map(({ id, name, score, amountToPay }) => ({
-    id,
-    name,
-    score,
-    amountToPay: amountToPay.toFixed(2), // Return as string '12.50' for UI
+  return calculatedPlayers.map(p => ({
+    id: p.id,
+    name: p.name,
+    score: p.score,
+    amountToPay: p.amountToPay.toFixed(2)
   }));
 };

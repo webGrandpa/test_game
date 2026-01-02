@@ -6,13 +6,9 @@ import {
   onValue, 
   off, 
   runTransaction, 
-  get,
-  child 
+  get 
 } from "firebase/database";
 
-/**
- * Generates a random 4-character uppercase alphanumeric code.
- */
 const generateRoomCode = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   let result = '';
@@ -23,20 +19,16 @@ const generateRoomCode = () => {
 };
 
 const RoomService = {
-  /**
-   * Creates a new room with a unique 4-digit ID.
-   * @param {string} gameMode - e.g., 'BILL_SPLIT', 'WINNER_TAKES_ALL'
-   */
-  createRoom: async (gameMode) => {
+  createRoom: async (gameMode, totalBill = 0) => {
     try {
       const roomId = generateRoomCode();
       const roomRef = ref(db, `rooms/${roomId}`);
       
-      // Initialize room structure
       await set(roomRef, {
         id: roomId,
-        status: 'waiting', // waiting, playing, finished
+        status: 'waiting',
         gameMode: gameMode,
+        totalBill: totalBill, 
         createdAt: Date.now(),
         players: {} 
       });
@@ -48,12 +40,8 @@ const RoomService = {
     }
   },
 
-  /**
-   * Adds a player to the room.
-   */
   joinRoom: async (roomId, playerName) => {
     try {
-      // Reference to the specific room
       const roomRef = ref(db, `rooms/${roomId}`);
       const snapshot = await get(roomRef);
 
@@ -61,11 +49,22 @@ const RoomService = {
         throw new Error("Room does not exist.");
       }
 
-      if (snapshot.val().status !== 'waiting') {
+      const roomData = snapshot.val();
+
+      // 1. Check Game Status
+      if (roomData.status !== 'waiting') {
         throw new Error("Game is already in progress.");
       }
 
-      // Generate a unique ID for the player within the room
+      // 2. 👇 ENFORCE PLAYER LIMITS
+      const currentPlayers = roomData.players ? Object.keys(roomData.players).length : 0;
+      
+      if (roomData.gameMode === 'duel' && currentPlayers >= 2) {
+        throw new Error("Duel is full! Only 2 players allowed.");
+      }
+      // Note: 'bill_split' and 'party' have NO limit (can handle 30+)
+
+      // 3. Add Player
       const playersRef = ref(db, `rooms/${roomId}/players`);
       const newPlayerRef = push(playersRef);
       
@@ -76,26 +75,21 @@ const RoomService = {
         joinedAt: Date.now()
       });
 
-      return newPlayerRef.key; // Return the player's ID for local storage
+      return newPlayerRef.key;
     } catch (error) {
       console.error("Error joining room:", error);
       throw error;
     }
   },
 
-  /**
-   * Subscribes to real-time updates for a specific room.
-   * returns the unsubscribe function (off).
-   */
   listenToRoom: (roomId, callback) => {
     const roomRef = ref(db, `rooms/${roomId}`);
     
     const unsubscribe = onValue(roomRef, (snapshot) => {
       const data = snapshot.val();
       if (data) {
-        // Convert players object to array for easier frontend mapping
         const playersArray = data.players 
-          ? Object.values(data.players).sort((a, b) => b.score - a.score) 
+          ? Object.values(data.players).sort((a, b) => a.joinedAt - b.joinedAt) 
           : [];
         
         callback({ ...data, players: playersArray });
@@ -107,24 +101,19 @@ const RoomService = {
     return () => off(roomRef, unsubscribe);
   },
 
-  /**
-   * CRITICAL: Transactional score increment.
-   */
   incrementScore: async (roomId, playerId) => {
     if (!roomId || !playerId) return;
-
     const scoreRef = ref(db, `rooms/${roomId}/players/${playerId}/score`);
-
     try {
-      // runTransaction ensures that if multiple people tap at the exact same millisecond,
-      // the server processes them one by one, ensuring no taps are lost.
-      await runTransaction(scoreRef, (currentScore) => {
-        // If score is null/undefined, treat as 0. Otherwise increment.
-        return (currentScore || 0) + 1;
-      });
+      await runTransaction(scoreRef, (currentScore) => (currentScore || 0) + 1);
     } catch (error) {
       console.error("Transaction failed: ", error);
     }
+  },
+
+  updateRoomStatus: async (roomId, newStatus) => {
+    const statusRef = ref(db, `rooms/${roomId}/status`);
+    await set(statusRef, newStatus);
   }
 };
 
