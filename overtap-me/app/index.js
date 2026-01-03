@@ -1,21 +1,19 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons'; // Ensure you have this: npx expo install @expo/vector-icons
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ScreenWrapper from '../components/ScreenWrapper';
-import CartoonButton from '../components/CartoonButton';
-import SoundService from '../services/SoundService';
-
-// 💰 1. Import Ad Components
-import BottomBannerAd from '../components/BottomBannerAd';
-import { useInterstitialAd } from '../hooks/useInterstitialAd';
+import ScreenWrapper from '../../components/ScreenWrapper';
+import CartoonButton from '../../components/CartoonButton';
+import SoundService from '../../services/SoundService';
+import BottomBannerAd from '../../components/BottomBannerAd';
+import { useInterstitialAd } from '../../hooks/useInterstitialAd';
 
 export default function Home() {
   const router = useRouter();
   const floatAnim = useRef(new Animated.Value(0)).current;
 
-  // 💰 2. Initialize the hook so it starts "Pre-loading" the ad in the background
-  // We won't show it here, but it will be ready for the game screen!
+  // Pre-load ad
   useInterstitialAd();
 
   useEffect(() => {
@@ -41,6 +39,15 @@ export default function Home() {
   return (
     <ScreenWrapper variant="home" style={styles.container}>
       
+      {/* 👤 TOP RIGHT PROFILE ICON */}
+      <TouchableOpacity 
+        style={styles.profileIcon} 
+        onPress={() => router.push('/profile')}
+        activeOpacity={0.7}
+      >
+        <Ionicons name="person" size={24} color="#FFF" />
+      </TouchableOpacity>
+
       {/* 👑 TITLE */}
       <Animated.View style={[styles.header, { transform: [{ translateY: floatAnim }, { rotate: '-5deg' }] }]}>
         <Text style={styles.titleTop}>OVERTAP</Text>
@@ -49,40 +56,49 @@ export default function Home() {
 
       <View style={styles.menuContainer}>
         <View style={styles.menuContent}>
+          
+          {/* 1. ONLINE MATCHMAKING (Blue) */}
           <CartoonButton 
-            title="CREATE ROOM" 
-            onPress={() => router.push('/create')}
+            title="ONLINE MATCH" 
+            subtitle="Find an Opponent"
+            variant="blue" 
+            onPress={() => router.push('/lobby/online')} // Make sure this route exists or points to join for now
             style={styles.btnSpacing}
           />
+
+          {/* 2. JOIN ROOM (Secondary) */}
           <CartoonButton 
             title="JOIN ROOM" 
+            subtitle="Enter Room Code"
+            variant="secondary"
             onPress={() => router.push('/join')} 
             style={styles.btnSpacing}
           />
-          <View style={styles.row}>
-            <View style={{flex: 1, marginRight: 8}}>
-              <CartoonButton 
-                title="PROFILE" 
-                variant="secondary"
-                onPress={() => router.push('/profile')} 
-                textStyle={{fontSize: 18}}
-              />
-            </View>
-            <View style={{flex: 1, marginLeft: 8}}>
-              <CartoonButton 
-                title="SETTINGS" 
-                variant="danger" 
-                onPress={() => router.push('/settings')} 
-                textStyle={{fontSize: 18}}
-              />
-            </View>
-          </View>
+
+          {/* 3. CREATE ROOM (Primary) */}
+          <CartoonButton 
+            title="CREATE ROOM"
+            subtitle="Private Party"
+            variant="primary" 
+            onPress={() => router.push('/create')}
+            style={styles.btnSpacing}
+          />
+
+          {/* 4. SETTINGS (Small Button) */}
+           <CartoonButton 
+            title="SETTINGS" 
+            variant="danger" 
+            onPress={() => router.push('/settings')} 
+            style={{marginTop: 10, height: 60}} // Smaller
+            textStyle={{fontSize: 20}}
+          />
+
         </View>
       </View>
 
-      <Text style={styles.footer}>v1.0.0</Text>
+      <Text style={styles.footer}>v1.1</Text>
 
-      {/* 💰 3. Add the Banner Ad at the bottom of the Menu */}
+      {/* 💰 Banner Ad */}
       <BottomBannerAd />
 
     </ScreenWrapper>
@@ -92,45 +108,29 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
   
-  header: { 
-    marginBottom: 50, 
-    alignItems: 'center',
+  // Profile Icon Style
+  profileIcon: {
+    position: 'absolute', top: 60, right: 25, width: 50, height: 50, borderRadius: 25,
+    backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)', zIndex: 10,
+    shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.3, elevation: 5
   },
-  
+
+  header: { marginBottom: 30, alignItems: 'center' },
   titleTop: { 
-    fontFamily: 'TitanOne_400Regular', 
-    fontSize: 55, 
-    color: '#FFFFFF', 
-    textShadowColor: '#000', 
-    textShadowOffset: { width: 2, height: 2 }, 
-    textShadowRadius: 0, 
-    marginBottom: -15, 
-    zIndex: 2,
-    letterSpacing: 2,
+    fontFamily: 'TitanOne_400Regular', fontSize: 55, color: '#FFFFFF', 
+    textShadowColor: '#000', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0, 
+    marginBottom: -15, zIndex: 2, letterSpacing: 2 
   },
-  
   titleBottom: { 
-    fontFamily: 'TitanOne_400Regular',
-    fontSize: 80, 
-    color: '#FFD700', // Gold
-    textShadowColor: '#C77D00', 
-    textShadowOffset: { width: 0, height: 4 }, 
-    textShadowRadius: 0,
-    zIndex: 1,
-    letterSpacing: 2,
+    fontFamily: 'TitanOne_400Regular', fontSize: 80, color: '#FFD700', 
+    textShadowColor: '#C77D00', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 0, 
+    zIndex: 1, letterSpacing: 2 
   },
 
   menuContainer: { width: '100%', maxWidth: 340 },
-  menuContent: { gap: 15 },
-  row: { flexDirection: 'row' },
+  menuContent: { gap: 5 }, 
   btnSpacing: { marginBottom: 5 },
   
-  // Adjusted footer to sit above the ad
-  footer: { 
-    position: 'absolute', 
-    bottom: 60, // Moved up to make room for Banner
-    color: 'rgba(255,255,255,0.7)', 
-    fontSize: 12, 
-    fontWeight: 'bold' 
-  },
+  footer: { position: 'absolute', bottom: 60, color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold' },
 });

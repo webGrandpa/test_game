@@ -1,59 +1,57 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
-import PremiumService from '../services/PremiumService'; // 👈 Import the Premium Service
+import PremiumService from '../services/PremiumService'; 
 
-// 🚨 REPLACE WITH YOUR REAL AD UNIT IDS FROM ADMOB DASHBOARD (Look for the '/')
-const productionID = Platform.select({
-  ios: 'ca-app-pub-1432526590927242/xxxxxxxxxx', // Replace with your iOS Ad Unit ID
-  android: 'ca-app-pub-1432526590927242/xxxxxxxxxx', // Replace with your Android Ad Unit ID
-});
-
-// Auto-switch to TestID in development
+// 🚨 FORCE TEST ID: We use TestIds.INTERSTITIAL to make sure it works 100%
 const adUnitId = TestIds.INTERSTITIAL;
 
-// Create the ad instance outside the component to prevent memory leaks
+// Singleton Instance (Created once)
 let interstitial = InterstitialAd.createForAdRequest(adUnitId, {
   requestNonPersonalizedAdsOnly: true,
 });
 
+// 🧠 GLOBAL MEMORY: Tracks status across different screens
+let isGlobalAdLoaded = false;
+
+// Setup Global Listeners immediately
+interstitial.addAdEventListener(AdEventType.LOADED, () => {
+  isGlobalAdLoaded = true;
+  console.log("✅ AD LOADED (Global)");
+});
+
+interstitial.addAdEventListener(AdEventType.CLOSED, () => {
+  isGlobalAdLoaded = false;
+  // Reload immediately for the next game
+  interstitial.load();
+});
+
 export function useInterstitialAd() {
-  const [loaded, setLoaded] = useState(false);
-  const [isPremium, setIsPremium] = useState(false); // 1. Track Premium Status
+  const [isPremium, setIsPremium] = useState(false);
+  
+  // Initialize local state with Global Memory
+  const [loaded, setLoaded] = useState(isGlobalAdLoaded);
 
   useEffect(() => {
-    let unsubscribeLoaded = () => {};
-    let unsubscribeClosed = () => {};
+    const init = async () => {
+      const premium = await PremiumService.isPremium();
+      setIsPremium(premium);
 
-    const initAd = async () => {
-      // 2. Check if the user is Premium
-      const premiumStatus = await PremiumService.isPremium();
-      setIsPremium(premiumStatus);
-
-      // 3. If Premium, STOP HERE. Do not load ads.
-      if (premiumStatus) {
-        return; 
+      // If NOT premium and NOT loaded, load it now
+      if (!premium && !isGlobalAdLoaded) {
+        interstitial.load();
       }
-
-      // --- Standard Ad Logic (Only runs if NOT Premium) ---
-      
-      // Listen for "Loaded"
-      unsubscribeLoaded = interstitial.addAdEventListener(AdEventType.LOADED, () => {
-        setLoaded(true);
-      });
-
-      // Listen for "Closed" (Load next one)
-      unsubscribeClosed = interstitial.addAdEventListener(AdEventType.CLOSED, () => {
-        setLoaded(false);
-        // Only reload if still not premium (double check)
-        interstitial.load(); 
-      });
-
-      // Start loading
-      interstitial.load();
     };
+    init();
 
-    initAd();
+    // Subscribe to updates to keep local state in sync
+    const unsubscribeLoaded = interstitial.addAdEventListener(AdEventType.LOADED, () => {
+      setLoaded(true);
+    });
+    
+    const unsubscribeClosed = interstitial.addAdEventListener(AdEventType.CLOSED, () => {
+      setLoaded(false);
+    });
 
     return () => {
       unsubscribeLoaded();
@@ -62,16 +60,14 @@ export function useInterstitialAd() {
   }, []);
 
   const showInterstitialAd = () => {
-    // 4. The Final Guard: If premium, never show the ad
-    if (isPremium) {
-      console.log("👑 User is Premium - Skipping Ad");
-      return;
-    }
+    if (isPremium) return;
 
-    if (loaded) {
+    // Check Global Memory directly
+    if (isGlobalAdLoaded) {
       interstitial.show();
     } else {
-      console.log("Ad not ready yet, skipping...");
+      console.log("⚠️ Ad missed the bus. Loading a new one...");
+      interstitial.load(); // Try loading for next time
     }
   };
 
