@@ -1,12 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// ✅ CORRECTED IMPORTS (One dot, not two)
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
+import CartoonIcon from '../components/CartoonIcon'; // 👈 Import new icon
 import SoundService from '../services/SoundService';
 import BottomBannerAd from '../components/BottomBannerAd';
 import { useInterstitialAd } from '../hooks/useInterstitialAd';
@@ -15,7 +14,6 @@ export default function Home() {
   const router = useRouter();
   const floatAnim = useRef(new Animated.Value(0)).current;
 
-  // Pre-load ad
   useInterstitialAd();
 
   useEffect(() => {
@@ -35,20 +33,19 @@ export default function Home() {
         Animated.timing(floatAnim, { toValue: 0, duration: 1500, useNativeDriver: true })
       ])
     ).start();
-
   }, []);
 
   return (
     <ScreenWrapper variant="home" style={styles.container}>
       
-      {/* 👤 TOP RIGHT PROFILE ICON */}
-      <TouchableOpacity 
-        style={styles.profileIcon} 
-        onPress={() => router.push('/profile')}
-        activeOpacity={0.7}
-      >
-        <Ionicons name="person" size={24} color="#FFF" />
-      </TouchableOpacity>
+      {/* 👤 PROFILE ICON (LEFT SIDE) */}
+      <View style={styles.profileContainer}>
+        <CartoonIcon 
+          iconName="person" 
+          size={60} 
+          onPress={() => router.push('/profile')} 
+        />
+      </View>
 
       {/* 👑 TITLE */}
       <Animated.View style={[styles.header, { transform: [{ translateY: floatAnim }, { rotate: '-5deg' }] }]}>
@@ -59,16 +56,25 @@ export default function Home() {
       <View style={styles.menuContainer}>
         <View style={styles.menuContent}>
           
-          {/* 1. ONLINE MATCHMAKING (Blue) */}
+          {/* 1. CREATE ROOM (Private) - Now links to Mode Selection */}
           <CartoonButton 
-            title="ONLINE MATCH" 
-            subtitle="Find an Opponent"
-            variant="blue" 
-            onPress={() => router.push('/lobby/online')} 
+            title="CREATE ROOM"
+            subtitle="Private Party • Duel • Bill Split"
+            variant="primary" 
+            onPress={() => router.push('/modes/private')} 
             style={styles.btnSpacing}
           />
 
-          {/* 2. JOIN ROOM (Secondary) */}
+          {/* 2. ONLINE MATCH (Online) - Now links to Mode Selection */}
+          <CartoonButton 
+            title="ONLINE MATCH" 
+            subtitle="Ranked 1v1 • Battle Royale"
+            variant="blue" 
+            onPress={() => router.push('/modes/online')} 
+            style={styles.btnSpacing}
+          />
+
+          {/* 3. JOIN ROOM */}
           <CartoonButton 
             title="JOIN ROOM" 
             subtitle="Enter Room Code"
@@ -77,30 +83,19 @@ export default function Home() {
             style={styles.btnSpacing}
           />
 
-          {/* 3. CREATE ROOM (Primary) */}
-          <CartoonButton 
-            title="CREATE ROOM"
-            subtitle="Private Party"
-            variant="primary" 
-            onPress={() => router.push('/create')}
-            style={styles.btnSpacing}
-          />
-
-          {/* 4. SETTINGS (Small Button) */}
+          {/* 4. SETTINGS */}
            <CartoonButton 
             title="SETTINGS" 
             variant="danger" 
             onPress={() => router.push('/settings')} 
-            style={{marginTop: 10, height: 60}} 
-            textStyle={{fontSize: 20}}
+            style={{marginTop: 10, height: 65}} 
+            textStyle={{fontSize: 22}}
           />
 
         </View>
       </View>
 
       <Text style={styles.footer}>v1.0</Text>
-
-      {/* 💰 Banner Ad */}
       <BottomBannerAd />
 
     </ScreenWrapper>
@@ -110,12 +105,11 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
   
-  // Profile Icon Style
-  profileIcon: {
-    position: 'absolute', top: 60, right: 25, width: 50, height: 50, borderRadius: 25,
-    backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center',
-    borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)', zIndex: 10,
-    shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.3, elevation: 5
+  profileContainer: {
+    position: 'absolute',
+    top: 60,
+    left: 25, // 👈 Left side
+    zIndex: 10
   },
 
   header: { marginBottom: 30, alignItems: 'center' },

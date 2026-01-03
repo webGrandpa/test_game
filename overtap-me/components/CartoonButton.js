@@ -6,12 +6,12 @@ export default function CartoonButton({ title, subtitle, onPress, variant = 'pri
   const pressAnim = useRef(new Animated.Value(0)).current;
 
   const colors = {
-    primary:   { front: '#FFD700',  text: '#FFFFFF', shadow: '#C77D00' }, // Gold
-    secondary: { front: '#4FACFE',  text: '#FFFFFF', shadow: '#2E8B57' }, // Blue-ish/Green
-    danger:    { front: '#FF6B6B',  text: '#FFFFFF', shadow: '#8B0000' }, // Red
-    success:   { front: '#4CD964',  text: '#FFFFFF', shadow: '#2E8B57' }, // Green
-    blue:      { front: '#007AFF',  text: '#FFFFFF', shadow: '#004499' }, // 🔵 Deep Blue (New for Online)
-    disabled:  { front: '#BDC3C7',  text: '#FFFFFF', shadow: '#7F8C8D' }, // Grey
+    primary:   { front: '#FFD700',  text: '#FFFFFF' }, // Gold
+    secondary: { front: '#4FACFE',  text: '#FFFFFF' }, // Blue-ish/Green
+    danger:    { front: '#FF6B6B',  text: '#FFFFFF' }, // Red
+    success:   { front: '#4CD964',  text: '#FFFFFF' }, // Green
+    blue:      { front: '#007AFF',  text: '#FFFFFF' }, // 🔵 Deep Blue (New for Online)
+    disabled:  { front: '#BDC3C7',  text: '#FFFFFF' }, // Grey
   };
 
   const theme = disabled ? colors.disabled : (colors[variant] || colors.primary);
@@ -60,7 +60,7 @@ export default function CartoonButton({ title, subtitle, onPress, variant = 'pri
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', height: 85, marginVertical: 6, justifyContent: 'flex-start' }, // Increased height for subtitle
+  container: { width: '100%', height: 85, marginVertical: 6, justifyContent: 'flex-start' }, 
   disabledContainer: { opacity: 0.7 },
   shadowLayer: { position: 'absolute', bottom: 0, borderBottomLeftRadius: 25, borderBottomRightRadius: 25 },
   buttonFace: {
