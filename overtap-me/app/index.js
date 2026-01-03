@@ -6,9 +6,17 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import SoundService from '../services/SoundService';
 
+// 💰 1. Import Ad Components
+import BottomBannerAd from '../components/BottomBannerAd';
+import { useInterstitialAd } from '../hooks/useInterstitialAd';
+
 export default function Home() {
   const router = useRouter();
   const floatAnim = useRef(new Animated.Value(0)).current;
+
+  // 💰 2. Initialize the hook so it starts "Pre-loading" the ad in the background
+  // We won't show it here, but it will be ready for the game screen!
+  useInterstitialAd();
 
   useEffect(() => {
     SoundService.init(); 
@@ -33,7 +41,7 @@ export default function Home() {
   return (
     <ScreenWrapper variant="home" style={styles.container}>
       
-      {/* 👑 TITLE WITH REAL CARTOON FONT */}
+      {/* 👑 TITLE */}
       <Animated.View style={[styles.header, { transform: [{ translateY: floatAnim }, { rotate: '-5deg' }] }]}>
         <Text style={styles.titleTop}>OVERTAP</Text>
         <Text style={styles.titleBottom}>ME</Text>
@@ -73,6 +81,10 @@ export default function Home() {
       </View>
 
       <Text style={styles.footer}>v1.0.0</Text>
+
+      {/* 💰 3. Add the Banner Ad at the bottom of the Menu */}
+      <BottomBannerAd />
+
     </ScreenWrapper>
   );
 }
@@ -86,7 +98,6 @@ const styles = StyleSheet.create({
   },
   
   titleTop: { 
-    // 👇 THIS IS THE MAGIC LINE
     fontFamily: 'TitanOne_400Regular', 
     fontSize: 55, 
     color: '#FFFFFF', 
@@ -99,7 +110,6 @@ const styles = StyleSheet.create({
   },
   
   titleBottom: { 
-    // 👇 MAGIC LINE AGAIN
     fontFamily: 'TitanOne_400Regular',
     fontSize: 80, 
     color: '#FFD700', // Gold
@@ -114,5 +124,13 @@ const styles = StyleSheet.create({
   menuContent: { gap: 15 },
   row: { flexDirection: 'row' },
   btnSpacing: { marginBottom: 5 },
-  footer: { position: 'absolute', bottom: 30, color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 'bold' },
+  
+  // Adjusted footer to sit above the ad
+  footer: { 
+    position: 'absolute', 
+    bottom: 60, // Moved up to make room for Banner
+    color: 'rgba(255,255,255,0.7)', 
+    fontSize: 12, 
+    fontWeight: 'bold' 
+  },
 });

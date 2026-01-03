@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useMemo } from 'react';
-// 1. Add Image to imports
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Image } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,10 +6,16 @@ import ScreenWrapper from '../../components/ScreenWrapper';
 import RoomService from '../../services/RoomService';
 import SoundService from '../../services/SoundService';
 
+// 💰 1. Import the Ad Hook
+import { useInterstitialAd } from '../../hooks/useInterstitialAd';
+
 export default function GameScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   
+  // 💰 2. Get the show function
+  const { showInterstitialAd } = useInterstitialAd();
+
   const [countdown, setCountdown] = useState(3);
   const [isCountingDown, setIsCountingDown] = useState(true);
   const [timeLeft, setTimeLeft] = useState(10); 
@@ -18,21 +23,17 @@ export default function GameScreen() {
   const [playerId, setPlayerId] = useState(null);
   const [isGameActive, setIsGameActive] = useState(false);
   
-  // Reaction State - stores the KEY (e.g., 'snail')
+  // Reaction State
   const [incomingReactionKey, setIncomingReactionKey] = useState(null); 
 
-  // 2. Configuration Map for Reactions
-  // Define images and text here so they are easy to manage.
-  // Use useMemo so these requires only happen once.
+  // Configuration Map for Reactions
   const REACTION_CONFIG = useMemo(() => ({
     snail: {
         text: "Too Slow!",
-        // ⚠️ MAKE SURE YOU PUT YOUR IMAGES HERE
         image: require('../../assets/images/reactions/snail_reaction.png') 
     },
     laugh: {
         text: "Ha Ha Ha!",
-        // ⚠️ MAKE SURE YOU PUT YOUR IMAGES HERE
         image: require('../../assets/images/reactions/laugh_reaction.png')
     }
   }), []);
@@ -58,8 +59,6 @@ export default function GameScreen() {
 
         if (data && data.players) {
             data.players.forEach(p => {
-                // Filter: Check if reaction exists AND it is NOT from me
-                // Note: We assume p.reaction now holds the KEY (e.g., 'snail')
                 if (p.reaction && p.id !== playerId) {
                     setIncomingReactionKey(p.reaction); 
                 }
@@ -76,12 +75,11 @@ export default function GameScreen() {
         SoundService.play('tap'); 
         SoundService.vibrate('warning');
 
-        const timer = setTimeout(() => setIncomingReactionKey(null), 2500); // Increased slightly for readability
+        const timer = setTimeout(() => setIncomingReactionKey(null), 2500); 
         return () => clearTimeout(timer);
     }
   }, [incomingReactionKey]);
 
-  // ... runCountdownSequence, startGameTimer, endGame, handleTap remain the same ...
   const runCountdownSequence = () => {
     const interval = setInterval(() => {
       setCountdown((prev) => {
@@ -115,6 +113,11 @@ export default function GameScreen() {
 
   const endGame = () => {
     setIsGameActive(false);
+
+    // 💰 3. TRIGGER THE AD HERE!
+    // The ad will open, and the Results screen will load behind it.
+    showInterstitialAd();
+
     setTimeout(() => {
       router.replace(`/results/${id}`);
     }, 1000);
@@ -128,18 +131,13 @@ export default function GameScreen() {
     SoundService.vibrate('light');
   };
 
-
-  // 3. Updated sendEmoji to send the KEY
   const sendEmoji = (reactionKey) => {
     if (!isGameActive) return;
-    // We only send the key now, e.g., 'snail'
     RoomService.sendReaction(id, playerId, reactionKey);
     SoundService.vibrate('light'); 
   };
 
-  // Helper to get current reaction data
   const currentReactionData = incomingReactionKey ? REACTION_CONFIG[incomingReactionKey] : null;
-
 
   return (
     <ScreenWrapper style={styles.container}>
@@ -154,10 +152,8 @@ export default function GameScreen() {
 
       <View style={styles.gameArea}>
         
-        {/* 5. Updated LEFT SIDE MESSAGE BUBBLE */}
         {currentReactionData && (
             <View style={styles.messageBubble}>
-                {/* Show the image and the text side-by-side */}
                 <Image 
                   source={currentReactionData.image} 
                   style={styles.bubbleImage} 
@@ -189,15 +185,12 @@ export default function GameScreen() {
         <Text style={styles.scoreLabel}>SCORE</Text>
         <Text style={styles.score}>{myScore}</Text>
 
-        {/* 4. Updated BOTTOM CORNER BUTTONS */}
         {!isCountingDown && (
           <>
             <TouchableOpacity 
               style={[styles.emojiBtn, styles.emojiLeft]} 
-              // Send the key 'snail'
               onPress={() => sendEmoji("snail")}
             >
-              {/* Use Image instead of Text */}
               <Image 
                 source={REACTION_CONFIG.snail.image} 
                 style={styles.emojiBtnImage}
@@ -207,10 +200,8 @@ export default function GameScreen() {
 
             <TouchableOpacity 
               style={[styles.emojiBtn, styles.emojiRight]} 
-              // Send the key 'laugh'
               onPress={() => sendEmoji("laugh")}
             >
-               {/* Use Image instead of Text */}
                <Image 
                 source={REACTION_CONFIG.laugh.image} 
                 style={styles.emojiBtnImage}
@@ -252,11 +243,10 @@ const styles = StyleSheet.create({
   },
   tapText: { fontSize: 50, fontWeight: '900', color: 'white', fontStyle: 'italic' },
 
-  // UPDATED MESSAGE BUBBLE
   messageBubble: {
     position: 'absolute', 
     left: -10, 
-    top: -80, // Moved up slightly to accommodate image
+    top: -80,
     backgroundColor: 'white',
     paddingVertical: 10,
     paddingHorizontal: 15,
@@ -264,12 +254,10 @@ const styles = StyleSheet.create({
     zIndex: 99,
     shadowColor: '#000', shadowOffset: {width:2, height:2}, shadowOpacity:0.3,
     maxWidth: 220,
-    // Flex row to show image next to text
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10
   },
-  // New style for image inside bubble
   bubbleImage: {
     width: 40,
     height: 40,
@@ -287,18 +275,15 @@ const styles = StyleSheet.create({
   scoreLabel: { color: 'white', fontSize: 16, fontWeight: 'bold' },
   score: { fontSize: 50, fontWeight: '900', color: 'white' },
 
-  // UPDATED BOTTOM CORNER BUTTONS
   emojiBtn: {
     position: 'absolute', bottom: 10,
     backgroundColor: 'white', width: 70, height: 70, borderRadius: 35,
     justifyContent: 'center', alignItems: 'center',
     shadowColor: '#000', shadowOpacity: 0.2, elevation: 5,
-    // Add padding so image doesn't touch edges
     padding: 10,
   },
   emojiLeft: { left: 0 },
   emojiRight: { right: 0 },
-  // Removed emojiIcon style, added image style
   emojiBtnImage: {
     width: '100%',
     height: '100%',
