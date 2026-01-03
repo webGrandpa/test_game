@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Alert, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Alert, Keyboard, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
@@ -9,7 +9,7 @@ export default function JoinRoom() {
   const [roomCode, setRoomCode] = useState('');
 
   const handleJoin = () => {
-    // 👇 FIX: Close keyboard immediately
+    // 👇 Close keyboard immediately
     Keyboard.dismiss();
 
     if (!roomCode || roomCode.length < 4) {
@@ -22,7 +22,7 @@ export default function JoinRoom() {
   };
 
   return (
-    <ScreenWrapper style={styles.container}>
+    <ScreenWrapper style={styles.container} variant="home">
       <Text style={styles.title}>ENTER CODE</Text>
       
       <TextInput
@@ -37,6 +37,11 @@ export default function JoinRoom() {
 
       <View style={styles.footer}>
         <CartoonButton title="JOIN GAME" onPress={handleJoin} />
+        
+        {/* 👇 BACK BUTTON ADDED */}
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Text style={styles.backButtonText}>BACK TO MENU</Text>
+        </TouchableOpacity>
       </View>
     </ScreenWrapper>
   );
@@ -44,13 +49,28 @@ export default function JoinRoom() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  title: { fontSize: 32, fontWeight: '900', color: 'white', marginBottom: 20 },
+  
+  // Updated font to match your new style
+  title: { 
+    fontFamily: 'TitanOne_400Regular', 
+    fontSize: 32, 
+    color: 'white', 
+    marginBottom: 20,
+    textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: {width: 2, height: 2}, textShadowRadius: 5
+  },
+  
   input: {
     backgroundColor: 'white', width: 200, height: 80,
     borderRadius: 20, textAlign: 'center',
     fontSize: 40, fontWeight: 'bold', letterSpacing: 5,
     marginBottom: 40, color: '#333',
-    borderWidth: 4, borderColor: '#FFD700'
+    borderWidth: 4, borderColor: '#FFD700',
+    fontFamily: 'TitanOne_400Regular' // Applied font to input too
   },
-  footer: { width: '100%', maxWidth: 300 }
+  
+  footer: { width: '100%', maxWidth: 300, alignItems: 'center' },
+
+  // Back Button Styles
+  backButton: { marginTop: 20, padding: 10 },
+  backButtonText: { color: 'rgba(28, 17, 235, 0.7)', fontWeight: 'bold', fontSize: 14 }
 });
