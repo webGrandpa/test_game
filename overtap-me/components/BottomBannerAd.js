@@ -1,25 +1,16 @@
-<<<<<<< HEAD
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
-
-// ⚠️ IMPORTANT: We use TestIds.BANNER for testing.
-// When you release to the store, change this to your REAL ID: 'ca-app-pub-1432526590927242~6044390864'
-const adUnitId = __DEV__ ? TestIds.BANNER : 'ca-app-pub-1432526590927242~6044390864';
-=======
 import React, { useState } from 'react';
 import { View, Platform, StyleSheet } from 'react-native';
 import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
 
 // 🚨 REPLACE WITH YOUR REAL IDS FROM ADMOB DASHBOARD
+// (These are currently set to placeholders or your specific IDs if you added them before)
 const productionID = Platform.select({
-  ios: 'ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx', 
-  android: 'ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx',
+  ios: 'ca-app-pub-1432526590927242~2105145854', 
+  android: 'ca-app-pub-1432526590927242~6044390864',
 });
 
 // Auto-switch to TestID in development
 const adUnitId = __DEV__ ? TestIds.BANNER : productionID;
->>>>>>> v1.0
 
 export default function BottomBannerAd() {
   const [adFailed, setAdFailed] = useState(false);
@@ -35,13 +26,10 @@ export default function BottomBannerAd() {
         requestOptions={{
           requestNonPersonalizedAdsOnly: true,
         }}
-<<<<<<< HEAD
-=======
         onAdFailedToLoad={(error) => {
-            console.error('Ad failed to load: ', error);
-            setAdFailed(true);
+          console.error('Banner Ad failed to load: ', error);
+          setAdFailed(true);
         }}
->>>>>>> v1.0
       />
     </View>
   );
@@ -52,13 +40,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-<<<<<<< HEAD
-    position: 'absolute',
+    position: 'absolute', // Keeps it pinned to the bottom
     bottom: 0,
-=======
-    // iOS usually needs a little padding at the bottom for the home bar
-    paddingBottom: Platform.OS === 'ios' ? 0 : 0, 
-    backgroundColor: 'transparent'
->>>>>>> v1.0
+    backgroundColor: 'transparent', // Looks better over game backgrounds
   },
 });
