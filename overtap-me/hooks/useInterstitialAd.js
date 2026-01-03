@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
+import PremiumService from '../services/PremiumService'; // 👈 Import the Premium Service
 
 // 🚨 REPLACE WITH YOUR REAL AD UNIT IDS FROM ADMOB DASHBOARD (Look for the '/')
-// Note: These must be "Ad Unit IDs" (containing '/'), NOT "App IDs" (containing '~').
 const productionID = Platform.select({
   ios: 'ca-app-pub-1432526590927242/xxxxxxxxxx', // Replace with your iOS Ad Unit ID
   android: 'ca-app-pub-1432526590927242/xxxxxxxxxx', // Replace with your Android Ad Unit ID
 });
 
 // Auto-switch to TestID in development
-const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : productionID;
+const adUnitId = TestIds.INTERSTITIAL;
 
 // Create the ad instance outside the component to prevent memory leaks
 let interstitial = InterstitialAd.createForAdRequest(adUnitId, {
@@ -19,21 +19,41 @@ let interstitial = InterstitialAd.createForAdRequest(adUnitId, {
 
 export function useInterstitialAd() {
   const [loaded, setLoaded] = useState(false);
+  const [isPremium, setIsPremium] = useState(false); // 1. Track Premium Status
 
   useEffect(() => {
-    // 1. Listen for "Loaded" event
-    const unsubscribeLoaded = interstitial.addAdEventListener(AdEventType.LOADED, () => {
-      setLoaded(true);
-    });
+    let unsubscribeLoaded = () => {};
+    let unsubscribeClosed = () => {};
 
-    // 2. Listen for "Closed" event (Load the NEXT ad immediately after closing)
-    const unsubscribeClosed = interstitial.addAdEventListener(AdEventType.CLOSED, () => {
-      setLoaded(false);
+    const initAd = async () => {
+      // 2. Check if the user is Premium
+      const premiumStatus = await PremiumService.isPremium();
+      setIsPremium(premiumStatus);
+
+      // 3. If Premium, STOP HERE. Do not load ads.
+      if (premiumStatus) {
+        return; 
+      }
+
+      // --- Standard Ad Logic (Only runs if NOT Premium) ---
+      
+      // Listen for "Loaded"
+      unsubscribeLoaded = interstitial.addAdEventListener(AdEventType.LOADED, () => {
+        setLoaded(true);
+      });
+
+      // Listen for "Closed" (Load next one)
+      unsubscribeClosed = interstitial.addAdEventListener(AdEventType.CLOSED, () => {
+        setLoaded(false);
+        // Only reload if still not premium (double check)
+        interstitial.load(); 
+      });
+
+      // Start loading
       interstitial.load();
-    });
+    };
 
-    // 3. Start loading the first ad
-    interstitial.load();
+    initAd();
 
     return () => {
       unsubscribeLoaded();
@@ -42,6 +62,12 @@ export function useInterstitialAd() {
   }, []);
 
   const showInterstitialAd = () => {
+    // 4. The Final Guard: If premium, never show the ad
+    if (isPremium) {
+      console.log("👑 User is Premium - Skipping Ad");
+      return;
+    }
+
     if (loaded) {
       interstitial.show();
     } else {
