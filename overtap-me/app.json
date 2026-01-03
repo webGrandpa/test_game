@@ -53,8 +53,9 @@
       "typedRoutes": true
     },
     "extra": {
+      "router": {},
       "eas": {
-        "projectId": "YOUR_EAS_PROJECT_ID"
+        "projectId": "ab76baa9-401d-44c3-ac8d-e11b16f4642c"
       }
     }
   }
