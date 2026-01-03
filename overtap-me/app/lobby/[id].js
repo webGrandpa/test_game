@@ -78,6 +78,12 @@ export default function LobbyScreen() {
     await RoomService.updateRoomStatus(id, 'playing');
   };
 
+  const handleLeaveRoom = async () => {
+    // Optional: Add logic here to remove player from DB if desired
+    // For now, simply navigate back to home
+    router.replace('/');
+  };
+
   if (!roomData) return (
     <ScreenWrapper style={styles.center}>
       <ActivityIndicator size="large" color="#fff" />
@@ -161,6 +167,17 @@ export default function LobbyScreen() {
         {canHostStart && isOnlineRoyale && playerCount < 10 && (
            <Text style={styles.hint}>Waiting for more... or Start now!</Text>
         )}
+
+        {/* 👇 NEW BACK BUTTON */}
+        <View style={{ marginTop: 15 }}>
+          <CartoonButton 
+            title="LEAVE ROOM" 
+            variant="secondary" // Or "danger" if you have that variant
+            onPress={handleLeaveRoom} 
+            style={{ height: 50 }}
+            textStyle={{ fontSize: 16 }}
+          />
+        </View>
       </View>
     </ScreenWrapper>
   );
@@ -171,7 +188,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: { alignItems: 'center', marginTop: 40, marginBottom: 30 },
   roomCodeLabel: { color: 'white', fontSize: 16, opacity: 0.8 },
-  roomCode: { color: 'white', fontSize: 60, fontWeight: '900', letterSpacing: 5 },
+  roomCode: { color: '#FFD700', fontSize: 60, fontWeight: '900', letterSpacing: 5 },
   
   billBadge: { backgroundColor: '#FFD700', paddingHorizontal: 15, paddingVertical: 5, borderRadius: 15, marginTop: 10 },
   billText: { fontWeight: '900', color: '#333', fontSize: 16 },

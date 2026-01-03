@@ -2,29 +2,23 @@ import React from 'react';
 import { View, StyleSheet, SafeAreaView, Platform, StatusBar, ImageBackground } from 'react-native';
 import BottomBannerAd from './BottomBannerAd'; 
 
-const BACKGROUNDS = {
-  home: require('../assets/images/bg_home.jpeg'),
-  duel: require('../assets/images/bg_duel.jpeg'),
-  party: require('../assets/images/bg_party.jpeg'),
-  bill_split: require('../assets/images/bg_bill.jpeg'),
-  results: require('../assets/images/bg_results.jpeg'),
-  default: require('../assets/images/bg_home.jpeg'), 
-};
-
-export default function ScreenWrapper({ children, style, variant = 'default' }) {
-  const bgSource = BACKGROUNDS[variant] || BACKGROUNDS.default;
+export default function ScreenWrapper({ children, style }) {
+  // ☁️ Use your NEW "Clean" background here (bg_universal.png)
+  // If you haven't generated it yet, use a solid color temporarily.
+  const bgSource = require('../assets/images/bg_universal.jpeg'); 
 
   return (
     <ImageBackground source={bgSource} style={styles.background} resizeMode="cover">
+      {/* Light overlay to ensure text contrast */}
       <View style={styles.overlay}>
         <SafeAreaView style={styles.safeArea}>
           
-          {/* 👇 FIX: Apply 'style' here so your screens can center themselves again */}
+          {/* Main Content */}
           <View style={[{ flex: 1, width: '100%' }, style]}> 
             {children}
           </View>
 
-          {/* 💰 Bottom Banner Ad (Always sits at bottom) */}
+          {/* Ad Banner */}
           <BottomBannerAd /> 
 
         </SafeAreaView>
@@ -39,11 +33,11 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#4FACFE', 
+    backgroundColor: '#4FACFE',
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0, 0.4)', 
+    backgroundColor: 'rgba(255,255,255, 0.05)',
   },
   safeArea: {
     flex: 1,

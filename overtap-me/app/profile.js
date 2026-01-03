@@ -5,17 +5,12 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import { UserService } from '../services/UserService';
 
-// 🖼️ ICON MAPPING (Make sure you create assets/images/stats/ folder)
+// 🖼️ ICON MAPPING
 const STAT_ICONS = {
   best:  require('../assets/images/stats/icon_best.png'),
   avg:   require('../assets/images/stats/icon_avg.png'),
   wins:  require('../assets/images/stats/icon_wins.png'),
   games: require('../assets/images/stats/icon_games.png'),
-  // Fallback if you haven't generated them yet (remove these lines after generating)
-  // best: { uri: 'https://img.icons8.com/3d-fluency/94/lightning-bolt.png' },
-  // avg:  { uri: 'https://img.icons8.com/3d-fluency/94/target.png' },
-  // wins: { uri: 'https://img.icons8.com/3d-fluency/94/trophy.png' },
-  // games:{ uri: 'https://img.icons8.com/3d-fluency/94/controller.png' },
 };
 
 export default function ProfileScreen() {
@@ -51,7 +46,7 @@ export default function ProfileScreen() {
           
           <Text style={styles.pageTitle}>MY PROFILE</Text>
 
-          {/* 1. PLAYER CARD (Glassmorphism) */}
+          {/* 1. PLAYER CARD */}
           <View style={styles.playerCard}>
             <View style={styles.avatarCircle}>
               <Text style={styles.avatarText}>{profile.name.charAt(0).toUpperCase()}</Text>
@@ -61,6 +56,7 @@ export default function ProfileScreen() {
               <Text style={styles.label}>PLAYER NAME</Text>
               
               {isEditing ? (
+                // ✏️ EDIT MODE: Input + OK Button
                 <View style={styles.editRow}>
                   <TextInput 
                     style={styles.input} 
@@ -69,23 +65,30 @@ export default function ProfileScreen() {
                     autoFocus
                     maxLength={12}
                   />
-                  <CartoonButton 
-                    title="OK" 
-                    onPress={handleSaveName} 
-                    style={{width: 70, height: 50, marginTop: 0}} 
-                    textStyle={{fontSize: 16}}
-                  />
+                  <View style={styles.actionBtnContainer}>
+                    <CartoonButton 
+                      title="OK" 
+                      onPress={handleSaveName} 
+                      style={styles.smallBtn} 
+                      textStyle={{fontSize: 14}}
+                    />
+                  </View>
                 </View>
               ) : (
+                // 👀 VIEW MODE: Name + Edit Button
                 <View style={styles.displayRow}>
-                  <Text style={styles.nameText}>{profile.name}</Text>
-                  <CartoonButton 
-                    title="EDIT" 
-                    variant="secondary"
-                    onPress={() => setIsEditing(true)} 
-                    style={{width: 70, height: 45, marginTop: -28}}
-                    textStyle={{fontSize: 14}}
-                  />
+                  <Text style={styles.nameText} numberOfLines={1} adjustsFontSizeToFit>
+                    {profile.name}
+                  </Text>
+                  <View style={styles.actionBtnContainer}>
+                    <CartoonButton 
+                      title="EDIT" 
+                      variant="secondary"
+                      onPress={() => setIsEditing(true)} 
+                      style={styles.smallBtn}
+                      textStyle={{fontSize: 12}}
+                    />
+                  </View>
                 </View>
               )}
             </View>
@@ -98,30 +101,10 @@ export default function ProfileScreen() {
           </View>
           
           <View style={styles.grid}>
-            <StatBox 
-              title="BEST TAPS" 
-              value={profile.bestScore} 
-              icon={STAT_ICONS.best} 
-              color="#FFD700" 
-            />
-            <StatBox 
-              title="AVG TAPS" 
-              value={profile.averageTaps} 
-              icon={STAT_ICONS.avg} 
-              color="#4FACFE" 
-            />
-            <StatBox 
-              title="WINS" 
-              value={profile.wins} 
-              icon={STAT_ICONS.wins} 
-              color="#4CD964" 
-            />
-            <StatBox 
-              title="GAMES" 
-              value={profile.gamesPlayed} 
-              icon={STAT_ICONS.games} 
-              color="#FF6B6B" 
-            />
+            <StatBox title="BEST TAPS" value={profile.bestScore} icon={STAT_ICONS.best} color="#FFD700" />
+            <StatBox title="AVG TAPS" value={profile.averageTaps} icon={STAT_ICONS.avg} color="#4FACFE" />
+            <StatBox title="WINS" value={profile.wins} icon={STAT_ICONS.wins} color="#4CD964" />
+            <StatBox title="GAMES" value={profile.gamesPlayed} icon={STAT_ICONS.games} color="#FF6B6B" />
           </View>
 
           <View style={styles.footer}>
@@ -134,15 +117,11 @@ export default function ProfileScreen() {
   );
 }
 
-// 📦 Reusable Stat Box Component
 function StatBox({ title, value, icon, color }) {
   return (
     <View style={[styles.statBox, { borderColor: color }]}>
-       {/* Background Glow */}
        <View style={[styles.statGlow, { backgroundColor: color }]} />
-       
        <Image source={icon} style={styles.statIcon} resizeMode="contain" />
-       
        <Text style={styles.statValue}>{value}</Text>
        <View style={[styles.statLabelBadge, { backgroundColor: color }]}>
           <Text style={styles.statLabel}>{title}</Text>
@@ -166,10 +145,10 @@ const styles = StyleSheet.create({
   
   // Player Card
   playerCard: { 
-    backgroundColor: 'rgba(255,255,255,0.9)', 
-    padding: 20, 
+    backgroundColor: 'rgba(255,255,255,0.95)', 
+    padding: 15, 
     borderRadius: 25, 
-    marginBottom: 5, 
+    marginBottom: 10, 
     flexDirection: 'row', 
     alignItems: 'center',
     shadowColor: '#000', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.1, elevation: 5
@@ -180,26 +159,62 @@ const styles = StyleSheet.create({
     borderWidth: 3, borderColor: 'white', shadowColor: '#000', shadowOpacity: 0.2, elevation: 3
   },
   avatarText: { fontFamily: 'TitanOne_400Regular', fontSize: 30, color: 'white' },
-  nameContainer: { flex: 1 },
-  label: { color: '#888', fontWeight: 'bold', marginBottom: 5, fontSize: 10, letterSpacing: 1 },
   
-  displayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  nameText: { fontFamily: 'TitanOne_400Regular', fontSize: 24, color: '#333' },
+  nameContainer: { flex: 1, justifyContent: 'center' },
+  label: { color: '#888', fontWeight: 'bold', marginBottom: 4, fontSize: 10, letterSpacing: 1 },
   
-  editRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  // 🛠️ Fixed Rows
+  displayRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'center',
+    height: 50,
+  },
+  editRow: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    gap: 10,
+    height: 50,
+  },
+  
+  nameText: { 
+    flex: 1, 
+    fontFamily: 'TitanOne_400Regular', 
+    fontSize: 22, 
+    color: '#333',
+    marginRight: 10,
+  },
+  
   input: { 
-    flex: 1, backgroundColor: '#eee', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 15, 
-    fontSize: 18, fontWeight: 'bold', color: '#333' 
+    flex: 1, 
+    backgroundColor: '#eee', 
+    borderRadius: 12, 
+    height: 45,
+    paddingHorizontal: 15, 
+    fontSize: 18, 
+    fontWeight: 'bold', 
+    color: '#333' 
   },
 
-  // Stats Section
+  // 🛠️ Fixed Button Container
+  actionBtnContainer: {
+    width: 70, 
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  smallBtn: {
+    width: '100%',
+    height: 65, 
+    marginVertical: 0, 
+  },
+
+  // Stats
   statsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 5 },
   sectionTitle: { fontFamily: 'TitanOne_400Regular', color: 'white', fontSize: 20, marginRight: 10 },
   line: { flex: 1, height: 2, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 1 },
   
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 15 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
   
-  // Individual Stat Box
   statBox: { 
     width: '47%', aspectRatio: 0.85, 
     backgroundColor: 'white', 
@@ -210,22 +225,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     shadowColor: '#000', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.2, elevation: 5
   },
-  statGlow: {
-    position: 'absolute', top: -50, left: 0, right: 0, height: 100, opacity: 0.1, borderRadius: 50
-  },
-  statIcon: { width: '60%', height: '40%', marginTop: 10 },
-  statValue: { 
-    fontFamily: 'TitanOne_400Regular', 
-    fontSize: 32, 
-    color: '#333',
-    marginBottom: 5,
-  },
-  statLabelBadge: {
-    width: '120%', paddingVertical: 8, alignItems: 'center', marginBottom: -2
-  },
-  statLabel: { 
-    color: 'white', fontWeight: '900', fontSize: 12, letterSpacing: 1 
-  },
+  statGlow: { position: 'absolute', top: -50, left: 0, right: 0, height: 100, opacity: 0.1, borderRadius: 50 },
+  statIcon: { width: '55%', height: '40%', marginTop: 5 },
+  statValue: { fontFamily: 'TitanOne_400Regular', fontSize: 28, color: '#333', marginBottom: 5 },
+  statLabelBadge: { width: '120%', paddingVertical: 8, alignItems: 'center', marginBottom: -2 },
+  statLabel: { color: 'white', fontWeight: '900', fontSize: 11, letterSpacing: 1 },
 
-  footer: { marginTop: 30 },
+  footer: { marginTop: 10 },
 });

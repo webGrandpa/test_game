@@ -1,213 +1,246 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, ScrollView, BackHandler } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
 import RoomService from '../../services/RoomService';
-import { calculateBillSplit } from '../../utils/gameMath';
-import { UserService } from '../../services/UserService'; 
 import SoundService from '../../services/SoundService';
-import { useInterstitialAd } from '../../hooks/useInterstitialAd'; 
+import { useInterstitialAd } from '../../hooks/useInterstitialAd';
 
-export default function ResultScreen() {
+export default function ResultsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const [results, setResults] = useState(null);
-  const [roomInfo, setRoomInfo] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
-  const hasUpdatedStats = useRef(false);
+  const [roomData, setRoomData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [calculatedPlayers, setCalculatedPlayers] = useState([]);
 
   // 💰 Setup Interstitial Ad
   const { showInterstitialAd } = useInterstitialAd();
 
   useEffect(() => {
-    AsyncStorage.getItem('userName').then(name => setCurrentUser(name));
-
-    const unsubscribe = RoomService.listenToRoom(id, async (data) => {
+    const fetchResults = async () => {
+      const data = await RoomService.getRoom(id);
+      
       if (data) {
-        setRoomInfo(data); 
-
-        if (data.status === 'waiting') {
-            router.replace(`/lobby/${id}`);
-            return;
+        // 1. Process Players
+        const playersArray = data.players ? Object.values(data.players) : [];
+        
+        // 2. Calculate Bill Logic
+        if (data.gameMode === 'bill_split' && data.totalBill) {
+            const bill = parseFloat(data.totalBill);
+            const processed = calculateSmartSplit(playersArray, bill);
+            setCalculatedPlayers(processed);
+        } else {
+            // Standard Sort for other modes
+            setCalculatedPlayers(playersArray.sort((a, b) => b.score - a.score));
         }
 
-        if (data.players) {
-            let sortedPlayers = Object.values(data.players).sort((a, b) => b.score - a.score);
-            if (data.gameMode === 'bill_split' && data.totalBill) {
-                sortedPlayers = calculateBillSplit(sortedPlayers, data.totalBill);
-            }
-            setResults(sortedPlayers);
-
-            if (!hasUpdatedStats.current) {
-                const myId = await AsyncStorage.getItem('currentUserId');
-                const myPlayer = sortedPlayers.find(p => p.id === myId);
-                if (myPlayer) {
-                    hasUpdatedStats.current = true; 
-                    const amIWinner = sortedPlayers[0].id === myId;
-                    if (amIWinner) { SoundService.play('win'); SoundService.vibrate('success'); }
-                    else { SoundService.play('lose'); SoundService.vibrate('error'); }
-                    await UserService.updateStats(myPlayer.score, amIWinner);
-                }
-            }
-        }
+        setRoomData(data);
+        SoundService.play('win'); 
       }
+      setLoading(false);
+    };
+
+    fetchResults();
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleExit();
+      return true;
     });
-    return () => unsubscribe();
+
+    return () => backHandler.remove();
   }, [id]);
 
-  const handleRequestRematch = async () => RoomService.requestRematch(id, currentUser);
-  const handleAcceptRematch = async () => RoomService.resetRoom(id);
-  const handleDeclineRematch = async () => RoomService.declineRematch(id);
-  
-  // 💰 Show Ad on Exit
-  const handleHome = () => {
-    showInterstitialAd(); 
+  // 🧮 MATH: The more you tap, the less you pay.
+  const calculateSmartSplit = (players, totalBill) => {
+    // Avoid divide by zero
+    if (players.length === 0) return [];
+    
+    // 1. Calculate "Inverse Weights"
+    // We use (1 / score) so high score = low weight
+    // We add 1 to score to avoid dividing by zero if someone has 0 taps
+    const playersWithWeights = players.map(p => ({
+        ...p,
+        weight: 1 / (p.score + 5) // +5 makes the curve less extreme
+    }));
+
+    // 2. Sum of all weights
+    const totalWeight = playersWithWeights.reduce((sum, p) => sum + p.weight, 0);
+
+    // 3. Distribute Bill
+    return playersWithWeights.map(p => {
+        const share = p.weight / totalWeight;
+        const payAmount = (share * totalBill).toFixed(2);
+        return { ...p, payAmount };
+    }).sort((a, b) => b.score - a.score); // Still sort by taps (Winner top)
+  };
+
+  const handleExit = () => {
+    showInterstitialAd();
     router.replace('/');
   };
 
-  if (!results) return (
-    <ScreenWrapper variant="results" style={styles.center}>
-      <ActivityIndicator size="large" color="white" />
-      <Text style={{color:'white', marginTop: 10, fontWeight: 'bold'}}>Calculating...</Text>
-    </ScreenWrapper>
-  );
+  if (loading || !roomData) {
+    return (
+      <ScreenWrapper style={styles.center} variant="home">
+        <ActivityIndicator size="large" color="white" />
+        <Text style={styles.loadingText}>Calculating Bill...</Text>
+      </ScreenWrapper>
+    );
+  }
 
-  const isBillSplit = roomInfo?.gameMode === 'bill_split';
-  const customStake = roomInfo?.customStake;
-  const rematchStatus = roomInfo?.rematchStatus || 'none'; 
-  const requesterName = roomInfo?.rematchRequester;
-  const isMyRequest = requesterName === currentUser;
+  const isBillSplit = roomData.gameMode === 'bill_split';
+  const winner = calculatedPlayers[0];
 
   return (
-    <ScreenWrapper variant="results" style={styles.container}>
-      
-      <Text style={styles.headerTitle}>
-        {isBillSplit ? "BILL SPLIT" : "GAME OVER"}
-      </Text>
-
-      {/* 🏆 WINNER CARD */}
-      <View style={styles.winnerContainer}>
-        <View style={styles.crownCircle}><Text style={{fontSize: 40}}>👑</Text></View>
-        <Text style={styles.winnerLabel}>WINNER</Text>
-        <Text style={styles.winnerName}>{results[0]?.name}</Text>
-        <Text style={styles.winnerScore}>{results[0]?.score} TAPS</Text>
+    <ScreenWrapper style={styles.container} variant={isBillSplit ? 'bill_split' : 'home'}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         
-        {isBillSplit && (
-          <View style={styles.payBadge}>
-             <Text style={styles.payText}>PAYS: ${results[0]?.amountToPay}</Text>
+        <Text style={styles.title}>
+          {isBillSplit ? "PAYMENT DUE!" : "GAME OVER"}
+        </Text>
+
+        {/* 🧾 BILL SPLIT RECEIPT */}
+        {isBillSplit ? (
+          <View style={styles.receiptCard}>
+            <View style={styles.receiptHoles}>
+               {[1,2,3,4,5,6].map(i => <View key={i} style={styles.hole} />)}
+            </View>
+
+            <Text style={styles.receiptHeader}>DINNER BILL</Text>
+            <Text style={styles.receiptDate}>{new Date().toLocaleDateString()}</Text>
+            
+            <View style={styles.dashedLine} />
+
+            {/* HEADER ROW */}
+            <View style={{flexDirection:'row', justifyContent:'space-between', marginBottom:10, paddingBottom:5, borderBottomWidth:1, borderColor:'#eee'}}>
+                <Text style={{color:'#999', fontSize:12, fontWeight:'bold'}}>PLAYER</Text>
+                <Text style={{color:'#999', fontSize:12, fontWeight:'bold'}}>TAPS</Text>
+                <Text style={{color:'#999', fontSize:12, fontWeight:'bold'}}>PAYS</Text>
+            </View>
+
+            {/* PLAYER LIST */}
+            {calculatedPlayers.map((p, index) => {
+              const isWinner = index === 0;
+              return (
+                <View key={p.id || index} style={styles.receiptRow}>
+                  <View style={{flex: 1}}>
+                    <Text style={[styles.itemText, isWinner && styles.winnerTextRow]}>
+                       {p.name} {isWinner && "👑"}
+                    </Text>
+                  </View>
+                  
+                  <View style={{width: 60, alignItems:'center'}}>
+                    <Text style={styles.scoreText}>{p.score}</Text>
+                  </View>
+
+                  <View style={{width: 80, alignItems:'flex-end'}}>
+                    <Text style={[styles.priceText, isWinner && styles.winnerPrice]}>
+                        ${p.payAmount}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+
+            <View style={styles.dashedLine} />
+
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>TOTAL</Text>
+              <Text style={styles.totalValue}>${roomData.totalBill}</Text>
+            </View>
+          </View>
+        ) : (
+          /* ⚔️ STANDARD WINNER CARD */
+          <View style={styles.winnerCard}>
+             <View style={styles.crownCircle}>
+                <Text style={{fontSize: 40}}>👑</Text>
+             </View>
+             <Text style={styles.winnerText}>🏆 WINNER 🏆</Text>
+             <Text style={styles.winnerName}>{winner?.name}</Text>
+             <Text style={styles.winnerScore}>{winner?.score} TAPS</Text>
+             
+             {roomData.customStake && (
+                <View style={styles.punishmentBox}>
+                    <Text style={styles.punishmentLabel}>STAKE:</Text>
+                    <Text style={styles.punishmentText}>{roomData.customStake}</Text>
+                </View>
+             )}
           </View>
         )}
-      </View>
 
-      {/* 💀 PUNISHMENT CARD */}
-      {customStake && (
-        <View style={styles.punishmentCard}>
-          <Text style={styles.punishmentLabel}>LOSER MUST:</Text>
-          <Text style={styles.punishmentText}>{customStake}</Text>
+        <View style={styles.footer}>
+          <CartoonButton 
+            title="BACK TO MENU" 
+            onPress={handleExit} 
+          />
         </View>
-      )}
 
-      {/* LIST */}
-      <View style={styles.listContainer}>
-        <FlatList
-          data={results.slice(1)} // Skip winner, show rest
-          keyExtractor={item => item.id}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item, index }) => (
-            <View style={styles.rowItem}>
-              <View style={styles.rankCircle}><Text style={styles.rankText}>#{index + 2}</Text></View>
-              <Text style={styles.rowName}>{item.name}</Text>
-              <Text style={styles.rowScore}>
-                {isBillSplit ? `$${item.amountToPay}` : item.score}
-              </Text>
-            </View>
-          )}
-        />
-      </View>
-
-      {/* NEGOTIATION */}
-      <View style={styles.footer}>
-        {rematchStatus === 'declined' && (
-            <View style={styles.statusBoxRed}><Text style={styles.statusText}>Rematch Declined</Text></View>
-        )}
-        {rematchStatus === 'requested' && !isMyRequest && (
-            <View style={styles.glassBox}>
-                <Text style={styles.statusText}>{requesterName} wants a rematch!</Text>
-                <View style={styles.btnRow}>
-                    <View style={{flex:1}}><CartoonButton title="YES" onPress={handleAcceptRematch} variant="success"/></View>
-                    <View style={{width: 10}}/>
-                    <View style={{flex:1}}><CartoonButton title="NO" onPress={handleDeclineRematch} variant="danger"/></View>
-                </View>
-            </View>
-        )}
-        {rematchStatus === 'requested' && isMyRequest && (
-            <View style={styles.glassBox}>
-                <ActivityIndicator color="white" />
-                <Text style={styles.statusText}>Waiting for response...</Text>
-            </View>
-        )}
-        {rematchStatus === 'none' && (
-             <CartoonButton title="PLAY AGAIN 🔄" onPress={handleRequestRematch} variant="secondary" />
-        )}
-
-        {(rematchStatus !== 'requested' || isMyRequest) && (
-             <View style={{marginTop: 10}}>
-                <CartoonButton title="EXIT" onPress={handleHome} variant="primary" />
-             </View>
-        )}
-      </View>
+      </ScrollView>
     </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1 },
+  scrollContent: { padding: 20, alignItems: 'center', paddingBottom: 50 },
+  center: { justifyContent: 'center', alignItems: 'center' },
   
-  headerTitle: { 
-    fontSize: 40, fontWeight: '900', color: 'white', textAlign: 'center', marginVertical: 20,
-    textShadowColor: 'black', textShadowOffset: {width:3, height:3}, textShadowRadius: 0, fontStyle: 'italic'
+  title: { 
+    fontFamily: 'TitanOne_400Regular', fontSize: 42, color: 'white', marginBottom: 20, textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: {width: 2, height: 2}, textShadowRadius: 5
   },
+  loadingText: { color: 'white', marginTop: 10, fontSize: 18, fontFamily: 'TitanOne_400Regular' },
 
-  // Winner Card
-  winnerContainer: {
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderRadius: 30, padding: 20, alignItems: 'center', marginBottom: 15,
+  // 🧾 RECEIPT STYLES
+  receiptCard: {
+    backgroundColor: '#fff', width: '100%', maxWidth: 350, padding: 20, paddingTop: 40, 
+    borderRadius: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.3, elevation: 10, marginBottom: 30
+  },
+  receiptHoles: {
+    position: 'absolute', top: 10, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-evenly'
+  },
+  hole: { width: 15, height: 15, borderRadius: 8, backgroundColor: '#333' },
+  receiptHeader: {
+    fontFamily: 'TitanOne_400Regular', fontSize: 28, color: '#333', textAlign: 'center', marginBottom: 5
+  },
+  receiptDate: { textAlign: 'center', color: '#888', marginBottom: 15, fontSize: 12 },
+  dashedLine: {
+    height: 1, borderWidth: 1, borderColor: '#ccc', borderStyle: 'dashed', borderRadius: 1, marginVertical: 15
+  },
+  
+  // Row Styles
+  receiptRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  itemText: { fontSize: 16, color: '#333', fontWeight: 'bold' },
+  scoreText: { fontSize: 14, color: '#888', fontWeight: 'bold' },
+  priceText: { fontSize: 18, color: '#FF6B6B', fontWeight: '900' }, // Red for paying
+
+  winnerTextRow: { color: '#4CD964' }, // Green for winner
+  winnerPrice: { color: '#4CD964' }, // Green price (low)
+
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  totalLabel: { fontSize: 20, fontWeight: '900', color: '#333' },
+  totalValue: { fontSize: 32, fontWeight: '900', color: '#333' }, 
+
+  // 🏆 STANDARD STYLES
+  winnerCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.95)', padding: 30, borderRadius: 30, alignItems: 'center',
+    width: '100%', maxWidth: 350, marginBottom: 30, borderWidth: 4, borderColor: '#FFD700',
     shadowColor: '#FFD700', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 20, elevation: 10,
-    borderWidth: 4, borderColor: '#FFD700'
   },
-  crownCircle: { marginTop: -45, backgroundColor: 'white', padding: 10, borderRadius: 50, elevation: 5 },
-  winnerLabel: { color: '#FFD700', fontWeight: 'bold', fontSize: 14, letterSpacing: 2, marginTop: 5 },
-  winnerName: { color: '#333', fontWeight: '900', fontSize: 36, marginBottom: 5 },
-  winnerScore: { color: '#555', fontSize: 18, fontWeight: 'bold' },
-  payBadge: { backgroundColor: '#4CD964', paddingHorizontal: 15, paddingVertical: 5, borderRadius: 10, marginTop: 5 },
-  payText: { color: 'white', fontWeight: 'bold', fontSize: 16 },
-
-  // Punishment
-  punishmentCard: {
-    backgroundColor: '#FF6B6B', padding: 15, borderRadius: 20, alignItems: 'center', marginBottom: 15,
-    borderWidth: 3, borderColor: 'white', transform: [{rotate: '-2deg'}]
+  crownCircle: { 
+    marginTop: -55, backgroundColor: 'white', padding: 10, borderRadius: 50, elevation: 5, marginBottom: 10 
   },
-  punishmentLabel: { color: '#721c24', fontWeight: '900', fontSize: 14 },
-  punishmentText: { color: 'white', fontWeight: '900', fontSize: 22, textAlign: 'center' },
+  winnerText: { fontSize: 24, fontWeight: 'bold', color: '#FFD700', marginBottom: 5, letterSpacing: 2 },
+  winnerName: { fontFamily: 'TitanOne_400Regular', fontSize: 40, color: '#333', textAlign: 'center' },
+  winnerScore: { fontSize: 20, fontWeight: 'bold', color: '#888', marginTop: 5 },
 
-  // List
-  listContainer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 20, padding: 10, marginBottom: 10 },
-  rowItem: { 
-    flexDirection: 'row', alignItems: 'center', backgroundColor: 'white', 
-    padding: 12, borderRadius: 15, marginBottom: 8 
+  punishmentBox: {
+    marginTop: 20, backgroundColor: '#FF6B6B', padding: 15, borderRadius: 15, width: '100%', alignItems: 'center'
   },
-  rankCircle: { width: 30, height: 30, backgroundColor: '#eee', borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
-  rankText: { fontWeight: 'bold', color: '#555' },
-  rowName: { flex: 1, fontWeight: 'bold', fontSize: 16, color: '#333' },
-  rowScore: { fontWeight: '900', fontSize: 18, color: '#4FACFE' },
+  punishmentLabel: { color: '#721c24', fontWeight: 'bold', fontSize: 12 },
+  punishmentText: { color: 'white', fontWeight: '900', fontSize: 18, textAlign: 'center' },
 
-  // Footer / Status
-  footer: { marginBottom: 20 },
-  glassBox: { backgroundColor: 'rgba(0,0,0,0.6)', padding: 15, borderRadius: 20, alignItems: 'center' },
-  statusBoxRed: { backgroundColor: '#FF6B6B', padding: 10, borderRadius: 15, alignItems: 'center', marginBottom: 10 },
-  statusText: { color: 'white', fontWeight: 'bold', fontSize: 16, marginBottom: 10, textAlign: 'center' },
-  btnRow: { flexDirection: 'row', width: '100%' },
+  footer: { width: '100%', alignItems: 'center' }
 });

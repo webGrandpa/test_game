@@ -13,6 +13,26 @@ const generateRoomCode = () => {
 };
 
 const RoomService = {
+  // 👇 NEW: Added this missing function so ResultsScreen works
+  getRoom: async (roomId) => {
+    try {
+      const snapshot = await get(ref(db, `rooms/${roomId}`));
+      if (!snapshot.exists()) return null;
+      
+      const data = snapshot.val();
+      
+      // Convert players Object to Array immediately to prevent frontend crashes
+      const playersArray = data.players 
+        ? Object.values(data.players)
+        : [];
+
+      return { ...data, players: playersArray };
+    } catch (error) {
+      console.error("Error getting room:", error);
+      return null;
+    }
+  },
+
   createRoom: async (gameMode, totalBill = 0, customStake = '') => {
     try {
       const roomId = generateRoomCode();
