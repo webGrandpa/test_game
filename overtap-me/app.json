@@ -47,7 +47,8 @@
           "iosAppId": "ca-app-pub-1432526590927242~2105145854",
           "userTrackingPermission": "This identifier will be used to deliver personalized ads to you."
         }
-      ]
+      ],
+      "expo-build-properties"
     ],
     "experiments": {
       "typedRoutes": true
