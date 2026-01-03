@@ -206,14 +206,14 @@ const styles = StyleSheet.create({
   
   // Card Styling
   card: { 
-    flex: 1, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 20, 
+    flex: 1, backgroundColor: 'white', borderRadius: 20, 
     padding: 8, 
     alignItems: 'center', justifyContent: 'center', 
     minHeight: 50, 
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3
   },
   cardSelected: { 
-    backgroundColor: 'rgba(255,255,255,0.7)', 
+    backgroundColor: 'white', 
     transform: [{scale: 1.02}],
     borderWidth: 3, borderColor: '#FFD700'
   },
