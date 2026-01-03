@@ -1,13 +1,15 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons'; // Ensure you have this: npx expo install @expo/vector-icons
+import { Ionicons } from '@expo/vector-icons'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ScreenWrapper from '../../components/ScreenWrapper';
-import CartoonButton from '../../components/CartoonButton';
-import SoundService from '../../services/SoundService';
-import BottomBannerAd from '../../components/BottomBannerAd';
-import { useInterstitialAd } from '../../hooks/useInterstitialAd';
+
+// ✅ CORRECTED IMPORTS (One dot, not two)
+import ScreenWrapper from '../components/ScreenWrapper';
+import CartoonButton from '../components/CartoonButton';
+import SoundService from '../services/SoundService';
+import BottomBannerAd from '../components/BottomBannerAd';
+import { useInterstitialAd } from '../hooks/useInterstitialAd';
 
 export default function Home() {
   const router = useRouter();
@@ -62,7 +64,7 @@ export default function Home() {
             title="ONLINE MATCH" 
             subtitle="Find an Opponent"
             variant="blue" 
-            onPress={() => router.push('/lobby/online')} // Make sure this route exists or points to join for now
+            onPress={() => router.push('/lobby/online')} 
             style={styles.btnSpacing}
           />
 
@@ -89,14 +91,14 @@ export default function Home() {
             title="SETTINGS" 
             variant="danger" 
             onPress={() => router.push('/settings')} 
-            style={{marginTop: 10, height: 60}} // Smaller
+            style={{marginTop: 10, height: 60}} 
             textStyle={{fontSize: 20}}
           />
 
         </View>
       </View>
 
-      <Text style={styles.footer}>v1.1</Text>
+      <Text style={styles.footer}>v1.0</Text>
 
       {/* 💰 Banner Ad */}
       <BottomBannerAd />
