@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
-// import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
+// 👇 Real Ads Imported
+import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 
 export const useInterstitialAd = () => {
-  // 🛑 MOCK VERSION FOR EXPO GO TESTING
-  const showInterstitialAd = () => {
-    console.log("📺 [MOCK AD] Interstitial would show here!");
-  };
-
-  return { showInterstitialAd };
-
-  /* // 👇 REAL CODE (Uncomment before building)
-  const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : 'ca-app-pub-xxxxxxxx/xxxxxxx';
+  // Use TestIds in development, Real ID in production
+  const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : 'ca-app-pub-1432526590927242/4195605659';
 
   const [loaded, setLoaded] = useState(false);
   const [interstitial, setInterstitial] = useState(null);
@@ -26,24 +20,25 @@ export const useInterstitialAd = () => {
     
     const unsubscribeClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
       setLoaded(false);
-      ad.load(); // Load next one
+      ad.load();
     });
 
     ad.load();
     setInterstitial(ad);
 
     return () => {
-      unsubscribeLoaded();
-      unsubscribeClosed();
+      if (unsubscribeLoaded) unsubscribeLoaded();
+      if (unsubscribeClosed) unsubscribeClosed();
     };
   }, []);
 
   const showInterstitialAd = () => {
     if (loaded && interstitial) {
       interstitial.show();
+    } else {
+      console.log("Ad not ready yet");
     }
   };
 
   return { showInterstitialAd };
-  */
 };
