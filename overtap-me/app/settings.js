@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Switch, ScrollView, Alert } from 'react-native';
+import { View, Text, StyleSheet, Switch, ScrollView, Alert, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import SoundService from '../services/SoundService';
-import PremiumService from '../services/PremiumService'; // 👈 Ensure you have this file created
+import PremiumService from '../services/PremiumService'; 
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -149,7 +149,11 @@ export default function SettingsScreen() {
         </View>
 
         <View style={styles.footer}>
-          <CartoonButton title="BACK" variant="danger" onPress={() => router.back()} />
+          {/* 👇 REPLACED BIG RED BUTTON WITH SIMPLE TEXT LINK */}
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+              <Text style={styles.backButtonText}>BACK TO MENU</Text>
+          </TouchableOpacity>
+          
           <Text style={styles.version}>v1.1</Text>
         </View>
       </ScrollView>
@@ -163,7 +167,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 40, fontFamily: 'TitanOne_400Regular', color: 'white', textAlign: 'center', marginBottom: 30, marginTop: 20 },
   
   card: { backgroundColor: 'white', borderRadius: 20, padding: 20, marginBottom: 20 },
-  premiumCard: { borderWidth: 4, borderColor: '#FFD700' }, // Gold border for premium section
+  premiumCard: { borderWidth: 4, borderColor: '#FFD700' }, 
   
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
   divider: { height: 1, backgroundColor: '#eee', marginVertical: 10 },
@@ -172,6 +176,10 @@ const styles = StyleSheet.create({
   subLabel: { fontSize: 12, color: '#888' },
   statusText: { fontSize: 18, fontWeight: '900' },
 
-  footer: { marginTop: 10, alignItems: 'center', gap: 10 },
-  version: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold' }
+  footer: { marginTop: 10, alignItems: 'center', gap: 5 },
+  version: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold' },
+
+  // 👇 NEW SIMPLE BUTTON STYLES
+  backButton: { marginTop: 10, padding: 10 },
+  backButtonText: { color: 'rgba(88, 87, 87, 0.7)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', top: -20, }
 });

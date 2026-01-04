@@ -4,7 +4,9 @@
     "slug": "overtap-me",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    
+    "icon": "./assets/images/icon_foreground.png", 
+    
     "scheme": "overtapme",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -29,8 +31,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/images/icon_foreground.png",
+        "backgroundColor": "#4FACFE"
       },
       "package": "com.giorgikhiladze.overtapme",
       "permissions": [

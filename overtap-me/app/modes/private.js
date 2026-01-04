@@ -1,55 +1,79 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform, ScrollView, Keyboard, Image } from 'react-native';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
 import RoomService from '../../services/RoomService'; 
 import ModeLoader from '../../components/ModeLoader'; 
 
-// 🖼️ ICONS (Updated paths for 'modes' folder)
+// 🖼️ ICONS
 const MODE_ICONS = {
   duel:       require('../../assets/images/modes/mode_private_duel.png'),
   party:      require('../../assets/images/modes/mode_party.png'),
   bill_split: require('../../assets/images/modes/mode_bill.png'),
 };
 
-const SUGGESTIONS = ["Clean Room 🧹", "Wash Dishes 🍽️", "Coffee ☕", "Buy Lunch 🍔", "20 Pushups 💪", "Trash 🗑️"];
+// 💡 NEW HINTS CONFIGURATION
+const DUEL_HINTS = [
+  "Buy Dinner 🍔", 
+  "Wash Dishes 🍽️", 
+  "Pay for Coffee ☕", 
+  "20 Pushups 💪", 
+  "Clean Room 🧹"
+];
+
+const PARTY_HINTS = [
+  "Vibro Hand 🫨", 
+  "Party King 👑", 
+  "Overclicker 🤖", 
+  "Fastest Finger 👆", 
+  "Speed Demon 😈"
+];
 
 export default function PrivateModeScreen() {
   const router = useRouter();
   const [selectedMode, setSelectedMode] = useState('duel'); 
   const [billAmount, setBillAmount] = useState('');
-  const [customStake, setCustomStake] = useState(''); 
+  const [customInput, setCustomInput] = useState(''); 
   const [isCreating, setIsCreating] = useState(false);
 
   const handleCreate = async () => {
     if (isCreating) return;
     Keyboard.dismiss(); 
 
-    // Validate Bill Split
     if (selectedMode === 'bill_split' && (!billAmount || parseFloat(billAmount) <= 0)) {
       Alert.alert("Missing Amount", "Please enter the total bill amount.");
       return;
     }
 
-    // Default Stake Logic
-    let finalStake = customStake;
-    if ((selectedMode === 'duel' || selectedMode === 'party') && !finalStake) {
-      finalStake = "Bragging Rights"; 
+    // Default Logic if user types nothing
+    let finalNote = customInput;
+    if (!finalNote) {
+      if (selectedMode === 'duel') finalNote = "Bragging Rights";
+      if (selectedMode === 'party') finalNote = "The Champion";
     }
 
     setIsCreating(true); 
 
     try {
-      // Create Private Room
-      const roomId = await RoomService.createRoom(selectedMode, billAmount, finalStake);
+      // Create Room (finalNote acts as Stake or Title)
+      const roomId = await RoomService.createRoom(selectedMode, billAmount, finalNote);
       router.replace(`/lobby/${roomId}`);
     } catch (error) {
       setIsCreating(false);
       Alert.alert("Error", "Could not create room.");
     }
   };
+
+  // 🔄 DYNAMIC TEXT LOGIC
+  const isDuel = selectedMode === 'duel';
+  const isParty = selectedMode === 'party';
+  
+  const activeHints = isDuel ? DUEL_HINTS : PARTY_HINTS;
+  
+  // Dynamic Label & Placeholder
+  const inputLabel = isDuel ? "WHAT IS THE STAKE?" : "WINNER'S TITLE";
+  const inputPlaceholder = isDuel ? "e.g. Loser buys dinner..." : "e.g. The Tap King";
 
   return (
     <ScreenWrapper variant="home">
@@ -58,7 +82,7 @@ export default function PrivateModeScreen() {
           
           <Text style={styles.headerTitle}>PRIVATE ROOM</Text>
 
-          {/* MODE SELECTION GRID */}
+          {/* 1. MODE SELECTION */}
           <View style={styles.glassContainer}>
             <View style={styles.grid}>
               <ModeCard 
@@ -78,20 +102,23 @@ export default function PrivateModeScreen() {
             </View>
           </View>
 
-          {/* STAKE INPUT (Duel & Party Only) */}
-          {(selectedMode === 'duel' || selectedMode === 'party') && (
+          {/* 2. DYNAMIC INPUT (Duel or Party) */}
+          {(isDuel || isParty) && (
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>WHAT IS THE STAKE?</Text>
+              <Text style={styles.inputLabel}>{inputLabel}</Text>
+              
               <TextInput
                 style={styles.textInput}
-                placeholder="e.g. Loser buys dinner..."
-                placeholderTextColor="#999999ff"
-                value={customStake}
-                onChangeText={setCustomStake}
+                placeholder={inputPlaceholder}
+                placeholderTextColor="#999"
+                value={customInput}
+                onChangeText={setCustomInput}
               />
+              
+              {/* Horizontal Hints */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-                {SUGGESTIONS.map((hint, i) => (
-                  <TouchableOpacity key={i} style={styles.chip} onPress={() => setCustomStake(hint)}>
+                {activeHints.map((hint, i) => (
+                  <TouchableOpacity key={i} style={styles.chip} onPress={() => setCustomInput(hint)}>
                     <Text style={styles.chipText}>{hint}</Text>
                   </TouchableOpacity>
                 ))}
@@ -99,7 +126,7 @@ export default function PrivateModeScreen() {
             </View>
           )}
 
-          {/* MONEY INPUT (Bill Split Only) */}
+          {/* 3. MONEY INPUT (Bill Split Only) */}
           {selectedMode === 'bill_split' && (
             <View style={styles.inputContainer}>
               <Text style={styles.inputLabel}>TOTAL AMOUNT ($)</Text>
@@ -114,12 +141,14 @@ export default function PrivateModeScreen() {
             </View>
           )}
 
+          {/* 4. FOOTER ACTIONS */}
           <View style={styles.footer}>
             <CartoonButton 
               title={isCreating ? "CREATING..." : "CREATE ROOM"} 
               onPress={handleCreate}
               style={{ opacity: isCreating ? 0.7 : 1 }}
             />
+            
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
                 <Text style={styles.backButtonText}>BACK TO MENU</Text>
             </TouchableOpacity>
@@ -134,7 +163,7 @@ export default function PrivateModeScreen() {
   );
 }
 
-// Reusable Card Component
+// ... Helper Components ...
 const ModeCard = ({ mode, title, icon, subtitle, selectedMode, onSelect }) => {
   const isSelected = selectedMode === mode;
   return (
@@ -174,6 +203,6 @@ const styles = StyleSheet.create({
   chip: { backgroundColor: 'rgba(0,0,0,0.4)', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, marginRight: 8 },
   chipText: { color: 'white', fontWeight: 'bold', fontSize: 13 },
   footer: { marginTop: 5, width: '100%', alignItems: 'center' },
-  backButton: { marginTop: 12, padding: 10 },
-  backButtonText: { color: 'rgba(255, 255, 255, 0.7)', fontWeight: 'bold', fontSize: 12 }
+  backButton: { marginTop: 20, padding: 10 },
+  backButtonText: { color: 'rgba(88, 87, 87, 0.7)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', top: -20, }
 });

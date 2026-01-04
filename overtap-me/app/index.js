@@ -1,29 +1,47 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Animated, TouchableOpacity, Alert, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
-import CartoonIcon from '../components/CartoonIcon'; // 👈 Import new icon
+import CartoonIcon from '../components/CartoonIcon'; 
 import SoundService from '../services/SoundService';
 import BottomBannerAd from '../components/BottomBannerAd';
 import { useInterstitialAd } from '../hooks/useInterstitialAd';
+import PremiumService from '../services/PremiumService';
+import PremiumModal from '../components/PremiumModal';
 
 export default function Home() {
   const router = useRouter();
   const floatAnim = useRef(new Animated.Value(0)).current;
+  const [isPremium, setIsPremium] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [userName, setUserName] = useState('');
+  
+  // 🕵️‍♂️ CHEAT COUNTER
+  const [cheatClicks, setCheatClicks] = useState(0);
 
   useInterstitialAd();
 
   useEffect(() => {
     SoundService.init(); 
+    // PremiumService.resetPremium();
+    
+    const checkPremium = async () => {
+      const status = await PremiumService.isPremium();
+      setIsPremium(status);
+    };
+    checkPremium();
+    PremiumService.addListener(setIsPremium);
+
     const checkUser = async () => {
-      const storedName = await AsyncStorage.getItem('userName');
+      let storedName = await AsyncStorage.getItem('userName');
       if (!storedName) {
-        const randomName = `Player${Math.floor(Math.random() * 1000)}`;
-        await AsyncStorage.setItem('userName', randomName);
+        storedName = `Player${Math.floor(Math.random() * 1000)}`;
+        await AsyncStorage.setItem('userName', storedName);
       }
+      setUserName(storedName);
     };
     checkUser();
 
@@ -33,70 +51,88 @@ export default function Home() {
         Animated.timing(floatAnim, { toValue: 0, duration: 1500, useNativeDriver: true })
       ])
     ).start();
+
+    return () => PremiumService.removeListener(setIsPremium);
   }, []);
+
+  const handleNoAdsPress = () => {
+    if (isPremium) return;
+
+    const newCount = cheatClicks + 1;
+    setCheatClicks(newCount);
+
+    if (newCount >= 10) {
+      PremiumService.buyPremium();
+      SoundService.play('win');
+      Alert.alert("👨‍💻 DEV MODE", "Premium Activated via Cheat!");
+      setCheatClicks(0);
+    } else {
+      setModalVisible(true);
+    }
+  };
+
+  const handleBuyReal = async () => {
+    await PremiumService.buyPremium();
+    setModalVisible(false);
+    SoundService.play('win');
+    Alert.alert("Success", "Welcome to the Club! 👑");
+  };
 
   return (
     <ScreenWrapper variant="home" style={styles.container}>
       
-      {/* 👤 PROFILE ICON (LEFT SIDE) */}
-      <View style={styles.profileContainer}>
+      {/* 👤 PROFILE & VIP BUTTON */}
+      <View style={styles.leftContainer}>
         <CartoonIcon 
-          iconName="person" 
+          text={userName ? userName.charAt(0) : '?'} 
           size={60} 
+          isPremium={isPremium} 
           onPress={() => router.push('/profile')} 
         />
+        
+        {/* 🚫 VIP / NO ADS BUTTON (Image based) */}
+        {!isPremium && (
+          <TouchableOpacity 
+            style={styles.vipBadgeContainer} 
+            activeOpacity={0.8}
+            onPress={handleNoAdsPress}
+          >
+            {/* ✅ CORRECT WAY: Image inside TouchableOpacity */}
+            <Image 
+              source={require('../assets/images/badge_vip.png')} 
+              style={{ width: 55, height: 55 }} 
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* 👑 TITLE */}
       <Animated.View style={[styles.header, { transform: [{ translateY: floatAnim }, { rotate: '-5deg' }] }]}>
-        <Text style={styles.titleTop}>OVERTAP</Text>
-        <Text style={styles.titleBottom}>ME</Text>
+        <Text style={[styles.titleTop, isPremium && styles.premiumText]}>OVERTAP</Text>
+        <Text style={[styles.titleBottom, isPremium && styles.premiumTextGold]}>ME</Text>
       </Animated.View>
 
       <View style={styles.menuContainer}>
         <View style={styles.menuContent}>
-          
-          {/* 1. CREATE ROOM (Private) - Now links to Mode Selection */}
-          <CartoonButton 
-            title="CREATE ROOM"
-            subtitle="Private Party • Duel • Bill Split"
-            variant="primary" 
-            onPress={() => router.push('/modes/private')} 
-            style={styles.btnSpacing}
-          />
-
-          {/* 2. ONLINE MATCH (Online) - Now links to Mode Selection */}
-          <CartoonButton 
-            title="ONLINE MATCH" 
-            subtitle="Ranked 1v1 • Battle Royale"
-            variant="blue" 
-            onPress={() => router.push('/modes/online')} 
-            style={styles.btnSpacing}
-          />
-
-          {/* 3. JOIN ROOM */}
-          <CartoonButton 
-            title="JOIN ROOM" 
-            subtitle="Enter Room Code"
-            variant="secondary"
-            onPress={() => router.push('/join')} 
-            style={styles.btnSpacing}
-          />
-
-          {/* 4. SETTINGS */}
-           <CartoonButton 
-            title="SETTINGS" 
-            variant="danger" 
-            onPress={() => router.push('/settings')} 
-            style={{marginTop: 10, height: 65}} 
-            textStyle={{fontSize: 22}}
-          />
-
+          <CartoonButton title="CREATE ROOM" subtitle="Private Party • Duel • Bill Split" variant="primary" onPress={() => router.push('/modes/private')} />
+          <CartoonButton title="ONLINE MATCH" subtitle="Ranked 1v1 • Battle Royale" variant="blue" onPress={() => router.push('/modes/online')} />
+          <CartoonButton title="JOIN ROOM" subtitle="Enter Room Code" variant="secondary" onPress={() => router.push('/join')} />
+          <TouchableOpacity onPress={() => router.push('/settings')} style={styles.simpleButton}>
+              <Text style={styles.simpleButtonText}>SETTINGS</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
       <Text style={styles.footer}>v1.0</Text>
-      <BottomBannerAd />
+      
+      {!isPremium && <BottomBannerAd />}
+
+      <PremiumModal 
+        visible={modalVisible} 
+        onClose={() => setModalVisible(false)}
+        onBuy={handleBuyReal}
+      />
 
     </ScreenWrapper>
   );
@@ -105,28 +141,32 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
   
-  profileContainer: {
-    position: 'absolute',
-    top: 60,
-    left: 25, // 👈 Left side
-    zIndex: 10
+  leftContainer: { position: 'absolute', top: 30, left: 10, zIndex: 10, alignItems: 'center' },
+  
+  // 👇 FIXED: Moved down by 40px
+vipBadgeContainer: {
+    marginTop: 30, 
+    // Optional: Add shadow if your PNG doesn't have one
+    shadowColor: '#000', shadowOffset: {width:0, height:4}, shadowOpacity:0.3, elevation: 5
   },
+  
+  // Temporary style until you add the image
+  tempVipBadge: {
+    backgroundColor: '#FF3B30', width: 50, height: 50, borderRadius: 25,
+    justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#FFD700'
+  },
+  vipText: { color: 'white', fontWeight: '900', fontSize: 14 },
 
   header: { marginBottom: 30, alignItems: 'center' },
-  titleTop: { 
-    fontFamily: 'TitanOne_400Regular', fontSize: 55, color: '#FFFFFF', 
-    textShadowColor: '#000', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0, 
-    marginBottom: -15, zIndex: 2, letterSpacing: 2 
-  },
-  titleBottom: { 
-    fontFamily: 'TitanOne_400Regular', fontSize: 80, color: '#FFD700', 
-    textShadowColor: '#C77D00', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 0, 
-    zIndex: 1, letterSpacing: 2 
-  },
+  titleTop: { fontFamily: 'TitanOne_400Regular', fontSize: 55, color: '#FFFFFF', textShadowColor: '#000', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0, marginBottom: -15, zIndex: 2, letterSpacing: 2 },
+  titleBottom: { fontFamily: 'TitanOne_400Regular', fontSize: 80, color: '#FFD700', textShadowColor: '#C77D00', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 0, zIndex: 1, letterSpacing: 2 },
+  
+  premiumText: { textShadowColor: '#b9f2ff', textShadowRadius: 10 }, 
+  premiumTextGold: { color: '#FFD700' },
 
   menuContainer: { width: '100%', maxWidth: 340 },
   menuContent: { gap: 5 }, 
-  btnSpacing: { marginBottom: 5 },
-  
-  footer: { position: 'absolute', bottom: 60, color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold' },
+  simpleButton: { marginTop: 15, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  simpleButtonText: { color: 'rgba(88, 87, 87, 0.7)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', top: -20, },
+  footer: { position: 'absolute', bottom: 60, color: 'rgba(255,255,255,0.3)', fontSize: 12, fontWeight: 'bold' },
 });

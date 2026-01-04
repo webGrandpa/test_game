@@ -65,12 +65,12 @@ const styles = StyleSheet.create({
     fontSize: 40, fontWeight: 'bold', letterSpacing: 5,
     marginBottom: 40, color: '#333',
     borderWidth: 4, borderColor: '#FFD700',
-    fontFamily: 'TitanOne_400Regular' // Applied font to input too
+    fontFamily: 'TitanOne_400Regular'
   },
   
   footer: { width: '100%', maxWidth: 300, alignItems: 'center' },
 
   // Back Button Styles
   backButton: { marginTop: 20, padding: 10 },
-  backButtonText: { color: 'rgba(28, 17, 235, 0.7)', fontWeight: 'bold', fontSize: 14 }
+  backButtonText: { color: 'rgba(88, 87, 87, 0.7)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', }
 });

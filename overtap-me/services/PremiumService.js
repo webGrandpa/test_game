@@ -2,41 +2,43 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PREMIUM_KEY = 'is_premium_user';
 
+// Simple Event Emitter to update UI instantly
+const listeners = new Set();
+
 const PremiumService = {
-  // Check if user has bought "No Ads"
+  addListener: (callback) => {
+    listeners.add(callback);
+  },
+  removeListener: (callback) => {
+    listeners.delete(callback);
+  },
+  notifyListeners: (isPremium) => {
+    listeners.forEach(cb => cb(isPremium));
+  },
+
   isPremium: async () => {
     try {
       const value = await AsyncStorage.getItem(PREMIUM_KEY);
-      // Returns true ONLY if the specific string 'true' is found
       return value === 'true';
     } catch (e) {
-      console.error("Failed to check premium status:", e);
-      return false; // Default to showing ads if check fails
+      return false;
     }
   },
 
-  // Call this when they successfully pay
   buyPremium: async () => {
     try {
       await AsyncStorage.setItem(PREMIUM_KEY, 'true');
-      console.log("👑 Premium Activated!");
+      PremiumService.notifyListeners(true); // 🔔 Notify App
       return true;
     } catch (e) {
-      console.error("Failed to save premium status:", e);
       return false;
     }
   },
 
-  // For testing: Reset to free version
+  // 🛠️ DEV TOOL: Reset
   resetPremium: async () => {
-    try {
-      await AsyncStorage.removeItem(PREMIUM_KEY);
-      console.log("❌ Premium Reset (Back to Free)");
-      return true;
-    } catch (e) {
-      console.error("Failed to reset premium:", e);
-      return false;
-    }
+    await AsyncStorage.removeItem(PREMIUM_KEY);
+    PremiumService.notifyListeners(false); // 🔔 Notify App
   }
 };
 

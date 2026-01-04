@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
+import CartoonIcon from '../../components/CartoonIcon'; // 👈 1. Import Icon
 import RoomService from '../../services/RoomService';
 
 export default function LobbyScreen() {
@@ -25,28 +26,26 @@ export default function LobbyScreen() {
         const name = await AsyncStorage.getItem('userName') || 'Unknown';
         setCurrentUser(name);
         
-        // 1. Join Room
+        // Join Room
         const newPlayerId = await RoomService.joinRoom(id, name);
         isSuccessfullyJoined.current = true;
         await AsyncStorage.setItem('currentUserId', newPlayerId);
 
-        // 2. Listen
+        // Listen to updates
         unsubscribe = RoomService.listenToRoom(id, (data) => {
           if (hasJoinedGame.current) return; 
 
           if (data) {
             setRoomData(data);
 
-            // 👇 AUTO-START LOGIC
+            // AUTO-START LOGIC
             const playerCount = data.players ? data.players.length : 0;
             const amIHost = data.players && data.players[0].name === name;
 
             if (data.status === 'waiting' && amIHost) {
-               // A: Online Duel (Auto-start at 2)
                if (data.gameMode === 'online_duel' && playerCount === 2) {
                  RoomService.updateRoomStatus(id, 'playing');
                }
-               // B: Online Royale (Auto-start at 10)
                if (data.gameMode === 'online_royale' && playerCount === 10) {
                  RoomService.updateRoomStatus(id, 'playing');
                }
@@ -79,9 +78,14 @@ export default function LobbyScreen() {
   };
 
   const handleLeaveRoom = async () => {
-    // Optional: Add logic here to remove player from DB if desired
-    // For now, simply navigate back to home
     router.replace('/');
+  };
+
+  // 🧮 HELPER: Calculate Win Rate
+  const getWinRate = (wins, games) => {
+    if (!games || games === 0) return "0%";
+    const rate = Math.round((wins / games) * 100);
+    return `${rate}%`;
   };
 
   if (!roomData) return (
@@ -96,22 +100,13 @@ export default function LobbyScreen() {
   const isOnlineRoyale = roomData.gameMode === 'online_royale';
   const playerCount = roomData.players.length;
 
-  // 👇 LOGIC FIX: When can the Host see the Start Button?
   let canHostStart = isHost;
-
-  // 1. In Online 1v1, Host CANNOT start if alone. Must wait for auto-start or 2nd player.
   if (isOnlineDuel && playerCount < 2) canHostStart = false;
-
-  // 2. In Royale, Host CANNOT start if alone. Must wait for at least 1 opponent.
-  // (But they CAN start early with 3, 4, 5 players if they want)
   if (isOnlineRoyale && playerCount < 2) canHostStart = false;
-
   
-  // Decide what text to show if waiting
   let waitingText = "Waiting for Host...";
   if (isOnlineDuel) waitingText = "Searching for opponent...";
   if (isOnlineRoyale) waitingText = `Waiting for players (${playerCount}/10)...`;
-  // If I am Host but blocked from starting (e.g. alone in Royale)
   if (isHost && !canHostStart) waitingText = "Waiting for opponents...";
 
   return (
@@ -141,19 +136,49 @@ export default function LobbyScreen() {
         data={roomData.players}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        renderItem={({ item, index }) => (
-          <View style={styles.playerCard}>
-            <View style={styles.playerInfo}>
-              {index === 0 && <Text style={styles.crown}>👑</Text>}
-              <Text style={styles.playerName}>{item.name}</Text>
+        renderItem={({ item, index }) => {
+          // 🏆 Calculate Stats for UI
+          const winRate = getWinRate(item.wins || 0, item.gamesPlayed || 0);
+          const isMe = item.name === currentUser;
+
+          return (
+            <View style={[styles.playerCard, isMe && styles.myCard]}>
+              
+              <View style={styles.leftSection}>
+                {/* 2. New Icon Logic */}
+                <View style={{ marginRight: 12 }}>
+                    <CartoonIcon 
+                        text={item.name.charAt(0)} 
+                        size={45} 
+                        color={isMe ? "#4CD964" : (index === 0 ? "#FFD700" : "#4FACFE")}
+                    />
+                </View>
+
+                <View>
+                    <View style={{flexDirection:'row', alignItems:'center'}}>
+                        {index === 0 && <Text style={styles.crown}>👑</Text>}
+                        <Text style={styles.playerName}>{item.name}</Text>
+                        {isMe && <Text style={styles.youTag}>(YOU)</Text>}
+                    </View>
+                    
+                    {/* 3. WIN RATE BADGE */}
+                    <View style={styles.winRateContainer}>
+                        <Text style={styles.winRateLabel}>WIN RATE:</Text>
+                        <Text style={[
+                            styles.winRateValue, 
+                            // Color code: High (>50%) is Green, Low is Orange
+                            { color: parseInt(winRate) >= 50 ? '#4CD964' : '#FFA500' }
+                        ]}>{winRate}</Text>
+                    </View>
+                </View>
+              </View>
+
             </View>
-            {item.name === currentUser && <Text style={styles.youTag}>(YOU)</Text>}
-          </View>
-        )}
+          );
+        }}
       />
 
       <View style={styles.footer}>
-        {/* LOGIC: Show Button ONLY if Host AND satisfied conditions */}
         {canHostStart ? (
           <CartoonButton title="START GAME" onPress={handleStartGame} />
         ) : (
@@ -163,16 +188,14 @@ export default function LobbyScreen() {
           </View>
         )}
         
-        {/* Hint for Royale Host */}
         {canHostStart && isOnlineRoyale && playerCount < 10 && (
            <Text style={styles.hint}>Waiting for more... or Start now!</Text>
         )}
 
-        {/* 👇 NEW BACK BUTTON */}
         <View style={{ marginTop: 15 }}>
           <CartoonButton 
             title="LEAVE ROOM" 
-            variant="secondary" // Or "danger" if you have that variant
+            variant="secondary" 
             onPress={handleLeaveRoom} 
             style={{ height: 50 }}
             textStyle={{ fontSize: 16 }}
@@ -196,11 +219,24 @@ const styles = StyleSheet.create({
   label: { color: 'white', fontSize: 18, fontWeight: 'bold', marginBottom: 10 },
   list: { gap: 10, paddingBottom: 20 },
   
-  playerCard: { backgroundColor: 'white', padding: 15, borderRadius: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  playerInfo: { flexDirection: 'row', alignItems: 'center' },
-  crown: { fontSize: 18, marginRight: 5 },
-  playerName: { fontSize: 20, fontWeight: 'bold', color: '#333' },
-  youTag: { color: '#4FACFE', fontWeight: 'bold' },
+  playerCard: { 
+    backgroundColor: 'white', padding: 10, borderRadius: 20, 
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', 
+    marginBottom: 8,
+    shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.1, elevation: 2
+  },
+  myCard: { borderWidth: 2, borderColor: '#4CD964' }, // Green border for me
+
+  leftSection: { flexDirection: 'row', alignItems: 'center' },
+  
+  crown: { fontSize: 14, marginRight: 5 },
+  playerName: { fontSize: 18, fontWeight: '900', color: '#333' },
+  youTag: { color: '#4CD964', fontWeight: 'bold', fontSize: 12, marginLeft: 5 },
+
+  // Win Rate Styles
+  winRateContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  winRateLabel: { fontSize: 10, color: '#888', fontWeight: 'bold', marginRight: 4 },
+  winRateValue: { fontSize: 12, fontWeight: '900' },
   
   footer: { marginTop: 20, marginBottom: 40 },
   waitingBadge: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.2)', padding: 15, borderRadius: 15 },

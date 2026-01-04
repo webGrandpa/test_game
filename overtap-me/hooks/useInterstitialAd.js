@@ -1,57 +1,36 @@
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
-import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
-import PremiumService from '../services/PremiumService'; 
+// import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 
-// 🚨 FORCE TEST ID: We use TestIds.INTERSTITIAL to make sure it works 100%
-const adUnitId = TestIds.INTERSTITIAL;
+export const useInterstitialAd = () => {
+  // 🛑 MOCK VERSION FOR EXPO GO TESTING
+  const showInterstitialAd = () => {
+    console.log("📺 [MOCK AD] Interstitial would show here!");
+  };
 
-// Singleton Instance (Created once)
-let interstitial = InterstitialAd.createForAdRequest(adUnitId, {
-  requestNonPersonalizedAdsOnly: true,
-});
+  return { showInterstitialAd };
 
-// 🧠 GLOBAL MEMORY: Tracks status across different screens
-let isGlobalAdLoaded = false;
+  /* // 👇 REAL CODE (Uncomment before building)
+  const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : 'ca-app-pub-xxxxxxxx/xxxxxxx';
 
-// Setup Global Listeners immediately
-interstitial.addAdEventListener(AdEventType.LOADED, () => {
-  isGlobalAdLoaded = true;
-  console.log("✅ AD LOADED (Global)");
-});
-
-interstitial.addAdEventListener(AdEventType.CLOSED, () => {
-  isGlobalAdLoaded = false;
-  // Reload immediately for the next game
-  interstitial.load();
-});
-
-export function useInterstitialAd() {
-  const [isPremium, setIsPremium] = useState(false);
-  
-  // Initialize local state with Global Memory
-  const [loaded, setLoaded] = useState(isGlobalAdLoaded);
+  const [loaded, setLoaded] = useState(false);
+  const [interstitial, setInterstitial] = useState(null);
 
   useEffect(() => {
-    const init = async () => {
-      const premium = await PremiumService.isPremium();
-      setIsPremium(premium);
+    const ad = InterstitialAd.createForAdRequest(adUnitId, {
+      requestNonPersonalizedAdsOnly: true,
+    });
 
-      // If NOT premium and NOT loaded, load it now
-      if (!premium && !isGlobalAdLoaded) {
-        interstitial.load();
-      }
-    };
-    init();
-
-    // Subscribe to updates to keep local state in sync
-    const unsubscribeLoaded = interstitial.addAdEventListener(AdEventType.LOADED, () => {
+    const unsubscribeLoaded = ad.addAdEventListener(AdEventType.LOADED, () => {
       setLoaded(true);
     });
     
-    const unsubscribeClosed = interstitial.addAdEventListener(AdEventType.CLOSED, () => {
+    const unsubscribeClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
       setLoaded(false);
+      ad.load(); // Load next one
     });
+
+    ad.load();
+    setInterstitial(ad);
 
     return () => {
       unsubscribeLoaded();
@@ -60,16 +39,11 @@ export function useInterstitialAd() {
   }, []);
 
   const showInterstitialAd = () => {
-    if (isPremium) return;
-
-    // Check Global Memory directly
-    if (isGlobalAdLoaded) {
+    if (loaded && interstitial) {
       interstitial.show();
-    } else {
-      console.log("⚠️ Ad missed the bus. Loading a new one...");
-      interstitial.load(); // Try loading for next time
     }
   };
 
-  return { showInterstitialAd, isAdLoaded: loaded };
-}
+  return { showInterstitialAd };
+  */
+};

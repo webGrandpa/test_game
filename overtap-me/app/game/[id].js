@@ -6,6 +6,7 @@ import ScreenWrapper from '../../components/ScreenWrapper';
 import RoomService from '../../services/RoomService';
 import SoundService from '../../services/SoundService';
 import { useInterstitialAd } from '../../hooks/useInterstitialAd';
+import { UserService } from '../../services/UserService'; // 👈 Import Added
 
 export default function GameScreen() {
   const { id } = useLocalSearchParams();
@@ -20,8 +21,9 @@ export default function GameScreen() {
   const [isGameActive, setIsGameActive] = useState(false);
   const [incomingReactionKey, setIncomingReactionKey] = useState(null); 
 
-  // 🛠️ BUG FIX: Use Refs to prevent double-timers
+  // 🛡️ Refs for timer safety and Data tracking
   const timerRef = useRef(null);
+  const gameModeRef = useRef(null); // 👈 Track Game Mode
 
   const REACTION_CONFIG = useMemo(() => ({
     snail: { text: "Too Slow!", image: require('../../assets/images/reactions/snail_reaction.png') },
@@ -43,8 +45,16 @@ export default function GameScreen() {
     };
     initGame();
 
+    // LISTEN TO ROOM
     const unsubscribe = RoomService.listenToRoom(id, (data) => {
         if (!playerId) return; 
+
+        // 1. Capture Game Mode for Stats later
+        if (data && data.gameMode) {
+            gameModeRef.current = data.gameMode;
+        }
+
+        // 2. Check Reactions
         if (data && data.players) {
             data.players.forEach(p => {
                 if (p.reaction && p.id !== playerId) {
@@ -56,7 +66,6 @@ export default function GameScreen() {
 
     return () => {
       unsubscribe();
-      // 🛑 Stop timer if user leaves
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [playerId]); 
@@ -72,14 +81,12 @@ export default function GameScreen() {
   }, [incomingReactionKey]);
 
   const runCountdownSequence = () => {
-    // 🛡️ Safety: Clear any existing timer before starting new one
     if (timerRef.current) clearInterval(timerRef.current);
 
     timerRef.current = setInterval(() => {
       setCountdown((prev) => {
         if (prev > 1) SoundService.play('tick');
         
-        // STOP Condition
         if (prev === 1) {
           clearInterval(timerRef.current);
           setIsCountingDown(false);
@@ -95,13 +102,11 @@ export default function GameScreen() {
   };
 
   const startGameTimer = () => {
-    // We can reuse timerRef or create a new variable. 
-    // Since countdown is done, let's reuse timerRef for game time.
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timerRef.current);
-          endGame();
+          endGame(); // 👈 Trigger End Game
           return 0;
         }
         return prev - 1;
@@ -109,9 +114,17 @@ export default function GameScreen() {
     }, 1000);
   };
 
-  const endGame = () => {
+  const endGame = async () => {
     setIsGameActive(false);
+
+    // 💾 SAVE STATS
+    // We pass 'false' for isWinner here because we don't know the winner yet.
+    // Ideally, the "Results" screen determines the winner and updates the 'wins' count.
+    // But this ensures "Games Played" and "Average Taps" are always recorded.
+    await UserService.updateStats(myScore, false, gameModeRef.current);
+
     showInterstitialAd();
+    
     setTimeout(() => {
       router.replace(`/results/${id}`);
     }, 1000);
