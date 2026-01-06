@@ -29,7 +29,8 @@ export default function ResultsScreen() {
         // 2. Calculate Bill Logic
         if (data.gameMode === 'bill_split' && data.totalBill) {
             const bill = parseFloat(data.totalBill);
-            const processed = calculateSmartSplit(playersArray, bill);
+            const method = data.splitMethod || 'standard';
+            const processed = calculateBillSplit(playersArray, bill, method);
             setCalculatedPlayers(processed);
         } else {
             // Standard Sort for other modes
@@ -53,13 +54,38 @@ export default function ResultsScreen() {
   }, [id]);
 
   // 🧮 MATH: The more you tap, the less you pay.
-  const calculateSmartSplit = (players, totalBill) => {
-    // Avoid divide by zero
+  const calculateBillSplit = (players, totalBill, method) => {
     if (players.length === 0) return [];
-    
-    // 1. Calculate "Inverse Weights"
-    // We use (1 / score) so high score = low weight
-    // We add 1 to score to avoid dividing by zero if someone has 0 taps
+
+    let sortedPlayers = [...players].sort((a, b) => b.score - a.score); // Winner first
+
+    // 1️⃣ LOSER PAYS ALL
+    if (method === 'loser_all') {
+        const loserIndex = sortedPlayers.length - 1;
+        return sortedPlayers.map((p, index) => ({
+            ...p,
+            payAmount: index === loserIndex ? totalBill.toFixed(2) : "0.00"
+        }));
+    }
+
+    // 2️⃣ WINNER FREE (Winner pays 0, others split)
+    if (method === 'winner_free') {
+        // Winner (Index 0) pays 0
+        const winner = { ...sortedPlayers[0], payAmount: "0.00" };
+        
+        // Others split the bill normally
+        const others = sortedPlayers.slice(1);
+        const othersCalculated = calculateStandardSplit(others, totalBill);
+        
+        return [winner, ...othersCalculated];
+    }
+
+    // 3️⃣ BILL SPLIT (Standard - Weighted)
+    return calculateStandardSplit(sortedPlayers, totalBill);
+  };
+
+  const calculateStandardSplit = (players, totalBill) => {
+    // 1. Calculate "Inverse Weights" (1 / score)
     const playersWithWeights = players.map(p => ({
         ...p,
         weight: 1 / (p.score + 5) // +5 makes the curve less extreme
@@ -73,7 +99,7 @@ export default function ResultsScreen() {
         const share = p.weight / totalWeight;
         const payAmount = (share * totalBill).toFixed(2);
         return { ...p, payAmount };
-    }).sort((a, b) => b.score - a.score); // Still sort by taps (Winner top)
+    }).sort((a, b) => b.score - a.score);
   };
 
   const handleExit = () => {
