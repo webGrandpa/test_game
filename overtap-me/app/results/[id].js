@@ -6,6 +6,8 @@ import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
 import RoomService from '../../services/RoomService';
 import SoundService from '../../services/SoundService';
+import RankService from '../../services/RankService'; // 👈 Import RankService
+import { UserService } from '../../services/UserService'; // 👈 Import UserService
 import { useInterstitialAd } from '../../hooks/useInterstitialAd';
 
 export default function ResultsScreen() {
@@ -25,20 +27,49 @@ export default function ResultsScreen() {
       if (data) {
         // 1. Process Players
         const playersArray = data.players ? Object.values(data.players) : [];
-        
+        let sortedPlayers = [];
+
         // 2. Calculate Bill Logic
         if (data.gameMode === 'bill_split' && data.totalBill) {
             const bill = parseFloat(data.totalBill);
             const method = data.splitMethod || 'standard';
-            const processed = calculateBillSplit(playersArray, bill, method);
-            setCalculatedPlayers(processed);
+            sortedPlayers = calculateBillSplit(playersArray, bill, method);
         } else {
             // Standard Sort for other modes
-            setCalculatedPlayers(playersArray.sort((a, b) => b.score - a.score));
+            sortedPlayers = playersArray.sort((a, b) => b.score - a.score);
+            
+            // 🧠 CALCULATE RANK CHANGES (For Display Only)
+            if (data.gameMode && data.gameMode.startsWith('online')) {
+                // ⚖️ CHECK TIE (Top 2 players have same score)
+                const isTie = sortedPlayers.length >= 2 && sortedPlayers[0].score === sortedPlayers[1].score;
+                data.isTie = isTie;
+
+                sortedPlayers = sortedPlayers.map((p, index) => {
+                    const isWinner = index === 0;
+                    const isPartOfTie = isTie && p.score === sortedPlayers[0].score;
+                    
+                    let change = 0;
+                    if (data.gameMode === 'online_duel') {
+                         if (isPartOfTie) change = 10; // Tie: +10
+                         else change = isWinner ? 25 : -15;
+                    }
+                    if (data.gameMode === 'online_royale') {
+                         if (isPartOfTie) change = 40; // Split top prize
+                         else change = isWinner ? 100 : -10;
+                    }
+                    return { ...p, rankChange: change };
+                });
+            }
         }
 
+        setCalculatedPlayers(sortedPlayers);
         setRoomData(data);
         SoundService.play('win'); 
+        
+        // 3. 🏆 UPDATE RANK (Online Only)
+        if (data.gameMode && data.gameMode.startsWith('online')) {
+           handleRankUpdate(data.gameMode, sortedPlayers);
+        }
       }
       setLoading(false);
     };
@@ -52,6 +83,28 @@ export default function ResultsScreen() {
 
     return () => backHandler.remove();
   }, [id]);
+
+  const handleRankUpdate = async (gameMode, sortedPlayers) => {
+     try {
+        const myId = await UserService.getUserId(); // Persistent ID
+        const myName = await AsyncStorage.getItem('userName');
+        
+        const myIndex = sortedPlayers.findIndex(p => p.name === myName);
+        
+        if (myIndex === -1) return; // Not found
+
+        // Use PRE-CALCULATED rankChange from sortedPlayers map
+        const myPlayer = sortedPlayers.find(p => p.name === myName);
+        const points = myPlayer ? (myPlayer.rankChange || 0) : 0;
+
+        if (points !== 0) {
+            await RankService.updateRank(myId, points);
+        }
+
+     } catch(e) {
+         console.warn("Rank update error:", e);
+     }
+  };
 
   // 🧮 MATH: The more you tap, the less you pay.
   const calculateBillSplit = (players, totalBill, method) => {
@@ -111,24 +164,27 @@ export default function ResultsScreen() {
     return (
       <ScreenWrapper style={styles.center} variant="home">
         <ActivityIndicator size="large" color="white" />
-        <Text style={styles.loadingText}>Calculating Bill...</Text>
+        <Text style={styles.loadingText}>Calculating Results...</Text>
       </ScreenWrapper>
     );
   }
 
   const isBillSplit = roomData.gameMode === 'bill_split';
+  // DRAW LOGIC CHECK
+  // We rely on roomData.isTie set in fetchResults, OR check calculatedPlayers
   const winner = calculatedPlayers[0];
+  const isTie = roomData.isTie || (calculatedPlayers.length >= 2 && calculatedPlayers[0].score === calculatedPlayers[1].score && !isBillSplit);
 
   return (
     <ScreenWrapper style={styles.container} variant={isBillSplit ? 'bill_split' : 'home'}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         
         <Text style={styles.title}>
-          {isBillSplit ? "PAYMENT DUE!" : "GAME OVER"}
+          {isBillSplit ? "PAYMENT DUE!" : (isTie ? "IT'S A DRAW!" : "GAME OVER")}
         </Text>
 
-        {/* 🧾 BILL SPLIT RECEIPT */}
-        {isBillSplit ? (
+        {/* 1. 🧾 BILL SPLIT RECEIPT */}
+        {isBillSplit && (
           <View style={styles.receiptCard}>
             <View style={styles.receiptHoles}>
                {[1,2,3,4,5,6].map(i => <View key={i} style={styles.hole} />)}
@@ -177,23 +233,52 @@ export default function ResultsScreen() {
               <Text style={styles.totalValue}>${roomData.totalBill}</Text>
             </View>
           </View>
-        ) : (
-          /* ⚔️ STANDARD WINNER CARD */
-          <View style={styles.winnerCard}>
-             <View style={styles.crownCircle}>
-                <Text style={{fontSize: 40}}>👑</Text>
-             </View>
-             <Text style={styles.winnerText}>🏆 WINNER 🏆</Text>
-             <Text style={styles.winnerName}>{winner?.name}</Text>
-             <Text style={styles.winnerScore}>{winner?.score} TAPS</Text>
-             
-             {roomData.customStake && (
-                <View style={styles.punishmentBox}>
-                    <Text style={styles.punishmentLabel}>STAKE:</Text>
-                    <Text style={styles.punishmentText}>{roomData.customStake}</Text>
-                </View>
-             )}
-          </View>
+        )}
+        
+        {/* 2. 🏆 ONLINE RANKED RESULTS */}
+        {!isBillSplit && (
+            <View style={styles.resultsCard}>
+                 <Text style={styles.cardHeader}>MATCH RESULTS</Text>
+                 
+                 <View style={styles.tableHeader}>
+                     <Text style={[styles.th, {flex:2}]}>PLAYER</Text>
+                     <Text style={[styles.th, {width:50, textAlign:'center'}]}>SCORE</Text>
+                     <Text style={[styles.th, {width:60, textAlign:'right'}]}>RANK</Text>
+                 </View>
+
+                 {calculatedPlayers.map((p, index) => {
+                     const isWinner = index === 0;
+                     // In tie, both are winners visually or handled by loop?
+                     // Let's keep logic simple: Top rendered first.
+                     const changeText = p.rankChange > 0 ? `+${p.rankChange}` : `${p.rankChange}`;
+                     const changeColor = p.rankChange > 0 ? '#4CD964' : (p.rankChange < 0 ? '#FF6B6B' : '#999');
+
+                     return (
+                         <View key={p.id} style={[styles.tableRow, isWinner && styles.winnerRow]}>
+                             <View style={{flex:2, flexDirection:'row', alignItems:'center'}}>
+                                 <Text style={styles.rankPos}>{index + 1}.</Text>
+                                 <View>
+                                     <Text style={[styles.playerName, isWinner && {color:'#333'}]}>{p.name}</Text>
+                                     <Text style={styles.playerRankSub}>🏆 {p.rank || 500}</Text>
+                                 </View>
+                             </View>
+                             
+                             <Text style={[styles.scoreVal, isWinner && {color:'#333'}]}>{p.score}</Text>
+                             
+                             <View style={{width:60, alignItems:'flex-end'}}>
+                                 <Text style={[styles.rankChangeVal, {color: changeColor}]}>{changeText}</Text>
+                             </View>
+                         </View>
+                     );
+                 })}
+                 
+                {/* DRAW MESSAGE (Optional internal card if desired, but Title covers it) */}
+                {isTie && (
+                    <View style={styles.drawBadge}>
+                        <Text style={styles.drawBadgeText}>🤝 STALEMATE (+10)</Text>
+                    </View>
+                )}
+            </View>
         )}
 
         <View style={styles.footer}>
@@ -249,24 +334,28 @@ const styles = StyleSheet.create({
   totalLabel: { fontSize: 20, fontWeight: '900', color: '#333' },
   totalValue: { fontSize: 32, fontWeight: '900', color: '#333' }, 
 
-  // 🏆 STANDARD STYLES
-  winnerCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)', padding: 30, borderRadius: 30, alignItems: 'center',
-    width: '100%', maxWidth: 350, marginBottom: 30, borderWidth: 4, borderColor: '#FFD700',
-    shadowColor: '#FFD700', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 20, elevation: 10,
+  // 🏆 ONLINE RESULTS TABLE
+  resultsCard: {
+      backgroundColor: 'white', width: '100%', maxWidth: 350, borderRadius: 20, padding: 20, marginBottom: 30,
+      shadowColor: '#000', shadowOpacity: 0.2, elevation: 5
   },
-  crownCircle: { 
-    marginTop: -55, backgroundColor: 'white', padding: 10, borderRadius: 50, elevation: 5, marginBottom: 10 
-  },
-  winnerText: { fontSize: 24, fontWeight: 'bold', color: '#FFD700', marginBottom: 5, letterSpacing: 2 },
-  winnerName: { fontFamily: 'TitanOne_400Regular', fontSize: 40, color: '#333', textAlign: 'center' },
-  winnerScore: { fontSize: 20, fontWeight: 'bold', color: '#888', marginTop: 5 },
+  cardHeader: { fontFamily: 'TitanOne_400Regular', fontSize: 24, textAlign: 'center', marginBottom: 20, color: '#333' },
+  tableHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#eee', paddingBottom: 10, marginBottom: 10 },
+  th: { fontSize: 12, fontWeight: 'bold', color: '#999' },
+  
+  tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderColor: '#f0f0f0' },
+  winnerRow: { backgroundColor: '#F0FFF4', marginHorizontal: -20, paddingHorizontal: 20, borderLeftWidth:4, borderLeftColor:'#4CD964' },
 
-  punishmentBox: {
-    marginTop: 20, backgroundColor: '#FF6B6B', padding: 15, borderRadius: 15, width: '100%', alignItems: 'center'
-  },
-  punishmentLabel: { color: '#721c24', fontWeight: 'bold', fontSize: 12 },
-  punishmentText: { color: 'white', fontWeight: '900', fontSize: 18, textAlign: 'center' },
+  rankPos: { fontSize: 16, fontWeight: '900', color: '#ccc', width: 30 },
+  playerName: { fontSize: 16, fontWeight: 'bold', color: '#555' },
+  playerRankSub: { fontSize: 10, color: '#999', fontWeight: 'bold', marginTop: 2 },
+  scoreVal: { width: 50, textAlign: 'center', fontSize: 18, fontWeight: '900', color: '#555' },
+  rankChangeVal: { fontSize: 16, fontWeight: '900' },
+
+  rankChangeVal: { fontSize: 16, fontWeight: '900' },
+
+  drawBadge: { marginTop: 20, backgroundColor: '#E2E8F0', padding: 10, borderRadius: 10, alignItems:'center', width:'100%' },
+  drawBadgeText: { color: '#4A5568', fontWeight: '900', fontSize: 16 },
 
   footer: { width: '100%', alignItems: 'center' }
 });

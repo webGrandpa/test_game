@@ -6,6 +6,8 @@ import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
 import CartoonIcon from '../../components/CartoonIcon';
 import RoomService from '../../services/RoomService';
+import RankService from '../../services/RankService'; // 👈 Import
+import { UserService } from '../../services/UserService'; // 👈 Import
 
 export default function LobbyScreen() {
   const { id } = useLocalSearchParams();
@@ -15,6 +17,7 @@ export default function LobbyScreen() {
   
   const hasJoinedGame = useRef(false); 
   const isSuccessfullyJoined = useRef(false);
+  const autoStartTimerRef = useRef(null); // ⏱️ Ref for delay
 
   useEffect(() => {
     let unsubscribe = null;
@@ -26,12 +29,16 @@ export default function LobbyScreen() {
         const name = await AsyncStorage.getItem('userName') || 'Unknown';
         setCurrentUser(name);
         
-        // 1. Join Room
-        const newPlayerId = await RoomService.joinRoom(id, name);
+        // 1. Fetch Rank
+        const userId = await UserService.getUserId();
+        const rank = await RankService.getRank(userId);
+
+        // 2. Join Room (Pass Rank)
+        const newPlayerId = await RoomService.joinRoom(id, name, { wins: 0, gamesPlayed: 0 }, rank);
         isSuccessfullyJoined.current = true;
         await AsyncStorage.setItem('currentUserId', newPlayerId);
 
-        // 2. Listen to updates
+        // 3. Listen to updates
         unsubscribe = RoomService.listenToRoom(id, (data) => {
           if (hasJoinedGame.current) return; 
 
@@ -49,14 +56,20 @@ export default function LobbyScreen() {
             // Only the host triggers the start to prevent double-writes
             if (isOnline && data.status === 'waiting' && amIHost) {
                if (playerCount >= requiredPlayers) {
-                 console.log("🤖 Room Full. Auto-Starting...");
-                 RoomService.updateRoomStatus(id, 'playing');
+                 // 🛑 DELAY START by 1.5s
+                 if (!autoStartTimerRef.current) {
+                     console.log("🤖 Room Full. Starting in 1.5s...");
+                     autoStartTimerRef.current = setTimeout(() => {
+                         RoomService.updateRoomStatus(id, 'playing');
+                     }, 1500);
+                 }
                }
             }
 
             // 🚀 NAVIGATE TO GAME
             if (data.status === 'playing' && isSuccessfullyJoined.current) {
               hasJoinedGame.current = true;
+              if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
               router.replace(`/game/${id}`);
             }
           }
@@ -73,6 +86,7 @@ export default function LobbyScreen() {
 
     return () => {
       if (unsubscribe) unsubscribe();
+      if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
     };
   }, [id]);
 
@@ -144,6 +158,7 @@ export default function LobbyScreen() {
         renderItem={({ item, index }) => {
           const winRate = getWinRate(item.wins || 0, item.gamesPlayed || 0);
           const isMe = item.name === currentUser;
+          const playerRank = item.rank !== undefined ? item.rank : "---";
 
           return (
             <View style={[styles.playerCard, isMe && styles.myCard]}>
@@ -161,12 +176,16 @@ export default function LobbyScreen() {
                         <Text style={styles.playerName}>{item.name}</Text>
                         {isMe && <Text style={styles.youTag}>(YOU)</Text>}
                     </View>
-                    <View style={styles.winRateContainer}>
-                        <Text style={styles.winRateLabel}>WIN RATE:</Text>
-                        <Text style={[
-                            styles.winRateValue, 
-                            { color: parseInt(winRate) >= 50 ? '#4CD964' : '#FFA500' }
-                        ]}>{winRate}</Text>
+                    {/* 🏆 NEW: RANK + WINRATE */}
+                    <View style={styles.statsRow}>
+                         <View style={styles.rankBadge}>
+                            <Text style={styles.rankLabel}>RANK</Text>
+                            <Text style={styles.rankValue}>{playerRank}</Text>
+                         </View>
+                         <View style={styles.winRateContainer}>
+                            <Text style={styles.winRateLabel}>WIN RATE</Text>
+                            <Text style={[styles.winRateValue, { color: parseInt(winRate) >= 50 ? '#4CD964' : '#FFA500' }]}>{winRate}</Text>
+                         </View>
                     </View>
                 </View>
               </View>
@@ -232,8 +251,14 @@ const styles = StyleSheet.create({
   playerName: { fontSize: 18, fontWeight: '900', color: '#333' },
   youTag: { color: '#4CD964', fontWeight: 'bold', fontSize: 12, marginLeft: 5 },
 
-  winRateContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-  winRateLabel: { fontSize: 10, color: '#888', fontWeight: 'bold', marginRight: 4 },
+  statsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 10 },
+  
+  rankBadge: { backgroundColor: '#F0F0F0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, alignItems:'center' },
+  rankLabel: { fontSize: 8, color: '#999', fontWeight: 'bold' },
+  rankValue: { fontSize: 12, fontWeight: '900', color: '#333' },
+
+  winRateContainer: { alignItems: 'center' },
+  winRateLabel: { fontSize: 8, color: '#888', fontWeight: 'bold' },
   winRateValue: { fontSize: 12, fontWeight: '900' },
   
   footer: { marginTop: 20, marginBottom: 40 },

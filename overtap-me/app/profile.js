@@ -104,8 +104,8 @@ export default function ProfileScreen() {
           </View>
           
           <View style={styles.columnContainer}>
+            <StatRow title="GLOBAL RANK" value={profile.rank || 500} icon={STAT_ICONS.avg} color="#4FACFE" />
             <StatRow title="BEST SCORE" value={profile.bestScore || 0} icon={STAT_ICONS.best} color="#FFD700" />
-            <StatRow title="AVERAGE TAPS" value={profile.averageTaps || 0} icon={STAT_ICONS.avg} color="#4FACFE" />
             <StatRow title="TOTAL WINS" value={profile.wins || 0} icon={STAT_ICONS.wins} color="#4CD964" />
             <StatRow title="GAMES PLAYED" value={profile.gamesPlayed || 0} icon={STAT_ICONS.games} color="#FF6B6B" />
           </View>

@@ -11,6 +11,14 @@ const MatchmakingService = {
     const roomsRef = ref(db, 'rooms');
 
     try {
+      // 🏆 Fetch Rank before joining
+      const { UserService } = require('../services/UserService'); // Lazy import to avoid cycle if any
+      const RankService = require('../services/RankService').default;
+      
+      const userId = await UserService.getUserId();
+      const rank = await RankService.getRank(userId);
+      console.log(`🏆 My Rank: ${rank}`);
+
       let snapshot;
 
       try {
@@ -48,13 +56,33 @@ const MatchmakingService = {
       if (matchRoomId) {
         console.log("✅ Match Found! Joining Room:", matchRoomId);
  
-        await RoomService.joinRoom(matchRoomId, playerName);
+        // 👇 Pass Rank here
+        await RoomService.joinRoom(matchRoomId, playerName, { wins: 0, gamesPlayed: 0 }, rank);
         
         return matchRoomId; 
       } else {
         console.log("⚠️ No match found. Creating new room...");
         
-        return await RoomService.createRoom(desiredMode, 0, ''); 
+        // Create Room logic (Join happens in Lobby usually for creator? No wait, logic says joinRoom inside lobby... wait)
+        // Wait, MatchmakingService returns an ID. The caller (online.js) replaces route to Lobby.
+        // The Lobby then calls RoomService.joinRoom. 
+        // Ah! `MatchmakingService` calls `joinRoom` ONLY IF match is found.
+        // If creating new room, it returns ID, and Lobby calls joinRoom?
+        
+        // Let's check `app/lobby/[id].js`. It calls `joinRoom` on mount.
+        // So `MatchmakingService.findOrCreateMatch` logic on line 51 calls `joinRoom` if match found.
+        // BUT `lobby/[id].js` ALSO calls `joinRoom` on line 30.
+        // RoomService.joinRoom handles "already in room" check (line 71), so double join is safe.
+        // HOWEVER, `lobby/[id].js` needs to pass the rank too!
+        
+        const newRoomId = await RoomService.createRoom(desiredMode, 0, ''); 
+        
+        // We should PROBABLY join here too to ensure slot is taken? 
+        // Or relying on Lobby is fine? 
+        // Existing logic relies on Lobby for creator. 
+        // Existing logic for Joining Match (Line 51 of original) DOES call joinRoom.
+        
+        return newRoomId;
       }
 
     } catch (error) {

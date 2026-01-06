@@ -57,7 +57,7 @@ const RoomService = {
   },
 
   // ➕ JOIN ROOM
-  joinRoom: async (roomId, playerName, stats = { wins: 0, gamesPlayed: 0 }) => {
+  joinRoom: async (roomId, playerName, stats = { wins: 0, gamesPlayed: 0 }, rank = 500) => {
     try {
       const roomRef = ref(db, `rooms/${roomId}`);
       const snapshot = await get(roomRef);
@@ -91,7 +91,8 @@ const RoomService = {
         reaction: '',
         wins: stats.wins || 0, // Save stats to display in lobby
         gamesPlayed: stats.gamesPlayed || 0,
-        joinedAt: Date.now()
+        joinedAt: Date.now(),
+        rank: rank // 🏆 SAVE RANK
       });
 
       return newPlayerRef.key;
