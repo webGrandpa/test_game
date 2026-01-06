@@ -70,7 +70,7 @@ export default function CreateRoom() {
                 selectedMode={selectedMode} onSelect={setSelectedMode} 
               />
               <ModeCard 
-                mode="online_royale" title="ROYALE" icon={MODE_ICONS.online_royale} subtitle="10 Players" 
+                mode="online_royale" title="ROYALE" icon={MODE_ICONS.online_royale} subtitle="5 Players" 
                 selectedMode={selectedMode} onSelect={setSelectedMode} 
               />
             </View>
@@ -154,7 +154,6 @@ export default function CreateRoom() {
   );
 }
 
-// ✅ MOVED OUTSIDE: This prevents the "Flash/Refresh" issue
 const ModeCard = ({ mode, title, icon, subtitle, selectedMode, onSelect }) => {
   const isSelected = selectedMode === mode;
   return (

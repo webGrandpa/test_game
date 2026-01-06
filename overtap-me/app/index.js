@@ -143,14 +143,11 @@ const styles = StyleSheet.create({
   
   leftContainer: { position: 'absolute', top: 30, left: 10, zIndex: 10, alignItems: 'center' },
   
-  // 👇 FIXED: Moved down by 40px
 vipBadgeContainer: {
     marginTop: 30, 
-    // Optional: Add shadow if your PNG doesn't have one
-    shadowColor: '#000', shadowOffset: {width:0, height:4}, shadowOpacity:0.3, elevation: 5
+    shadowColor: '#000', shadowOffset: {width:0, height:4}, shadowOpacity:0, elevation: 5
   },
   
-  // Temporary style until you add the image
   tempVipBadge: {
     backgroundColor: '#FF3B30', width: 50, height: 50, borderRadius: 25,
     justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#FFD700'

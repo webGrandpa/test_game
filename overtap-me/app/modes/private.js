@@ -390,11 +390,11 @@ export const styles = StyleSheet.create({
   footer: { marginTop: 5, width: "100%", alignItems: "center" },
   backButton: { marginTop: 20, padding: 10 },
   backButtonText: {
-    // color: "rgba(88, 87, 87, 0.7)",
     fontWeight: "bold",
     fontSize: 14,
     letterSpacing: 1,
     textDecorationLine: "underline",
     top: -20,
+    color: "rgba(88, 87, 87, 0.80)"
   },
 });

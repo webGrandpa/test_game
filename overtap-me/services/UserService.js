@@ -18,7 +18,6 @@ export const UserService = {
         totalTaps: 0,
       };
 
-      // Calculate Average on the fly
       const averageTaps = stats.gamesPlayed > 0 
         ? Math.round(stats.totalTaps / stats.gamesPlayed) 
         : 0;
@@ -30,21 +29,17 @@ export const UserService = {
     }
   },
 
-  // 2. Update Name
   updateName: async (newName) => {
     await AsyncStorage.setItem(NAME_KEY, newName);
   },
 
-  // 3. Update Stats (ONLY for Online Games)
   updateStats: async (myScore, isWinner, gameMode) => {
-    // 🛑 STOP: If this is NOT an online game, do NOT record stats
     if (!gameMode || !gameMode.startsWith('online')) {
       console.log(`🔒 ${gameMode} match - Stats skipped.`);
       return; 
     }
 
     try {
-      // Get 'raw' stats directly (without average calc) to update them
       const statsJson = await AsyncStorage.getItem(STATS_KEY);
       const current = statsJson ? JSON.parse(statsJson) : {
         gamesPlayed: 0, wins: 0, losses: 0, bestScore: 0, totalTaps: 0

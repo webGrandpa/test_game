@@ -28,7 +28,7 @@ const PremiumService = {
   buyPremium: async () => {
     try {
       await AsyncStorage.setItem(PREMIUM_KEY, 'true');
-      PremiumService.notifyListeners(true); // 🔔 Notify App
+      PremiumService.notifyListeners(true);
       return true;
     } catch (e) {
       return false;
@@ -38,7 +38,7 @@ const PremiumService = {
   // 🛠️ DEV TOOL: Reset
   resetPremium: async () => {
     await AsyncStorage.removeItem(PREMIUM_KEY);
-    PremiumService.notifyListeners(false); // 🔔 Notify App
+    PremiumService.notifyListeners(false);
   }
 };
 

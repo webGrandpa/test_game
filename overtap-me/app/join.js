@@ -9,14 +9,12 @@ export default function JoinRoom() {
   const [roomCode, setRoomCode] = useState('');
 
   const handleJoin = () => {
-    // 👇 Close keyboard immediately
     Keyboard.dismiss();
 
     if (!roomCode || roomCode.length < 4) {
       Alert.alert("Invalid Code", "Please enter a 4-digit room code.");
       return;
     }
-    // Convert to uppercase just in case
     const cleanCode = roomCode.toUpperCase().trim();
     router.push(`/lobby/${cleanCode}`);
   };
@@ -50,7 +48,6 @@ export default function JoinRoom() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   
-  // Updated font to match your new style
   title: { 
     fontFamily: 'TitanOne_400Regular', 
     fontSize: 32, 
@@ -72,5 +69,5 @@ const styles = StyleSheet.create({
 
   // Back Button Styles
   backButton: { marginTop: 20, padding: 10 },
-  backButtonText: { color: 'rgba(88, 87, 87, 0.7)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', }
+  backButtonText: { color: 'rgba(88, 87, 87, 0.8)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', }
 });

@@ -3,10 +3,9 @@ import { View, Text, StyleSheet, TextInput, Image, KeyboardAvoidingView, Platfor
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
-import CartoonButton from '../components/CartoonButton';
 import CartoonIcon from '../components/CartoonIcon'; 
 import { UserService } from '../services/UserService';
-import PremiumService from '../services/PremiumService'; // 👈 Import Premium Service
+import PremiumService from '../services/PremiumService'; 
 
 // 🖼️ ICON MAPPING
 const STAT_ICONS = {
@@ -60,14 +59,12 @@ export default function ProfileScreen() {
 
           {/* 1. PLAYER CARD */}
           <View style={[styles.playerCard, isPremium && styles.premiumCard]}>
-            
-            {/* 👤 AVATAR */}
             <View style={styles.avatarContainer}>
               <CartoonIcon 
                 text={profile.name.charAt(0)} 
                 size={70} 
-                color={isPremium ? "#FFD700" : "#4FACFE"} // Gold if Premium, Blue if Free
-                isPremium={isPremium} // 👈 Shows Crown & Diamond Border
+                color={isPremium ? "#FFD700" : "#4FACFE"}
+                isPremium={isPremium}
               />
             </View>
             
@@ -75,7 +72,6 @@ export default function ProfileScreen() {
               <Text style={styles.label}>{isPremium ? "LEGENDARY MEMBER" : "PLAYER NAME"}</Text>
               
               {isEditing ? (
-                // ✏️ EDIT MODE
                 <View style={styles.editRow}>
                   <TextInput 
                     style={styles.input} 
@@ -89,13 +85,10 @@ export default function ProfileScreen() {
                   </TouchableOpacity>
                 </View>
               ) : (
-                // 👀 VIEW MODE
                 <View style={styles.displayRow}>
                   <Text style={[styles.nameText, isPremium && styles.premiumNameText]} numberOfLines={1}>
                     {profile.name}
                   </Text>
-                  
-                  {/* 👇 NEW SMALL EDIT BUTTON */}
                   <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.smallIconBtn}>
                      <Ionicons name="pencil-sharp" size={24} color="#999" />
                   </TouchableOpacity>
@@ -104,22 +97,26 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          {/* 2. STATS GRID */}
+          {/* 2. STATS COLUMN */}
           <View style={styles.statsHeader}>
             <Text style={styles.sectionTitle}>CAREER STATS</Text>
             <View style={styles.line} />
           </View>
           
-          <View style={styles.grid}>
-            <StatBox title="BEST TAPS" value={profile.bestScore || 0} icon={STAT_ICONS.best} color="#FFD700" />
-            <StatBox title="AVG TAPS" value={profile.averageTaps || 0} icon={STAT_ICONS.avg} color="#4FACFE" />
-            <StatBox title="WINS" value={profile.wins || 0} icon={STAT_ICONS.wins} color="#4CD964" />
-            <StatBox title="GAMES" value={profile.gamesPlayed || 0} icon={STAT_ICONS.games} color="#FF6B6B" />
+          <View style={styles.columnContainer}>
+            <StatRow title="BEST SCORE" value={profile.bestScore || 0} icon={STAT_ICONS.best} color="#FFD700" />
+            <StatRow title="AVERAGE TAPS" value={profile.averageTaps || 0} icon={STAT_ICONS.avg} color="#4FACFE" />
+            <StatRow title="TOTAL WINS" value={profile.wins || 0} icon={STAT_ICONS.wins} color="#4CD964" />
+            <StatRow title="GAMES PLAYED" value={profile.gamesPlayed || 0} icon={STAT_ICONS.games} color="#FF6B6B" />
           </View>
 
-          <View style={styles.footer}>
-            <CartoonButton title="BACK" onPress={() => router.back()} variant="disabled" />
-          </View>
+          {/* 3. CENTERED SIMPLE BACK BUTTON */}
+          <TouchableOpacity 
+            onPress={() => router.replace('/')}
+            style={styles.simpleBackBtn}
+          >
+              <Text style={styles.simpleBackText}>BACK TO MENU</Text>
+          </TouchableOpacity>
 
         </ScrollView>
       </KeyboardAvoidingView>
@@ -127,15 +124,17 @@ export default function ProfileScreen() {
   );
 }
 
-function StatBox({ title, value, icon, color }) {
+// 🧱 ROW COMPONENT
+function StatRow({ title, value, icon, color }) {
   return (
-    <View style={[styles.statBox, { borderColor: color }]}>
-       <View style={[styles.statGlow, { backgroundColor: color }]} />
-       <Image source={icon} style={styles.statIcon} resizeMode="contain" />
-       <Text style={styles.statValue}>{value}</Text>
-       <View style={[styles.statLabelBadge, { backgroundColor: color }]}>
-          <Text style={styles.statLabel}>{title}</Text>
+    <View style={styles.statRow}>
+       <View style={styles.statRowLeft}>
+          <View style={[styles.iconBadge, { backgroundColor: color }]}>
+             <Image source={icon} style={styles.rowIcon} resizeMode="contain" />
+          </View>
+          <Text style={styles.rowTitle}>{title}</Text>
        </View>
+       <Text style={[styles.rowValue, { color: color }]}>{value}</Text>
     </View>
   );
 }
@@ -148,37 +147,52 @@ const styles = StyleSheet.create({
   
   // Player Card
   playerCard: { backgroundColor: 'rgba(255,255,255,0.95)', padding: 15, borderRadius: 25, marginBottom: 20, flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.1, elevation: 5 },
-  premiumCard: { borderWidth: 3, borderColor: '#FFD700' }, // Gold border for whole card
-  
+  premiumCard: { borderWidth: 3, borderColor: '#FFD700' }, 
   avatarContainer: { marginRight: 15 },
-  
   nameContainer: { flex: 1, justifyContent: 'center' },
   label: { color: '#888', fontWeight: 'bold', marginBottom: 4, fontSize: 10, letterSpacing: 1 },
-  
   displayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 40 },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40 },
-  
   nameText: { flex: 1, fontFamily: 'TitanOne_400Regular', fontSize: 24, color: '#333', marginRight: 10 },
-  premiumNameText: { color: '#C77D00' }, // Gold text
-
+  premiumNameText: { color: '#C77D00' },
   input: { flex: 1, backgroundColor: '#eee', borderRadius: 8, height: 40, paddingHorizontal: 10, fontSize: 18, fontWeight: 'bold', color: '#333' },
-
-  // New Small Edit Button
   smallIconBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f0f0f0', borderRadius: 20 },
 
   // Stats
-  statsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
+  statsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   sectionTitle: { fontFamily: 'TitanOne_400Regular', color: 'white', fontSize: 20, marginRight: 10 },
   line: { flex: 1, height: 2, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 1 },
-  
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  
-  statBox: { width: '47%', aspectRatio: 0.85, backgroundColor: 'white', borderRadius: 25, justifyContent: 'space-between', alignItems: 'center', padding: 0, paddingBottom: 0, borderWidth: 3, overflow: 'hidden', shadowColor: '#000', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.2, elevation: 5 },
-  statGlow: { position: 'absolute', top: -50, left: 0, right: 0, height: 100, opacity: 0.1, borderRadius: 50 },
-  statIcon: { width: '50%', height: '40%', marginTop: 10 },
-  statValue: { fontFamily: 'TitanOne_400Regular', fontSize: 32, color: '#333', marginBottom: 5 },
-  statLabelBadge: { width: '120%', paddingVertical: 8, alignItems: 'center', marginBottom: -2 },
-  statLabel: { color: 'white', fontWeight: '900', fontSize: 11, letterSpacing: 1 },
+  columnContainer: { gap: 12 },
 
-  footer: { marginTop: 30 },
+  // Row Styles
+  statRow: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.1, elevation: 3,
+    height: 72, 
+  },
+  statRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 15 },
+  iconBadge: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
+  rowIcon: { width: 95, height: 95 },
+  rowTitle: { fontFamily: 'TitanOne_400Regular', fontSize: 14, color: '#888', letterSpacing: 0.5 },
+  rowValue: { fontFamily: 'TitanOne_400Regular', fontSize: 28 },
+
+  // Simple Back Button (Centered)
+  simpleBackBtn: {
+    marginTop: 30,
+    alignSelf: 'center',
+    padding: 10,
+  },
+  simpleBackText: {
+    fontFamily: 'TitanOne_400Regular',
+    color: 'rgba(95, 93, 93, 0.8)', 
+    fontSize: 14,
+    letterSpacing: 1,
+    textDecorationLine: 'underline',
+  },
 });

@@ -67,7 +67,7 @@ export default function OnlineModeScreen() {
               mode="online_royale"
               title="ROYALE"
               icon={MODE_ICONS.online_royale}
-              subtitle="10 Players"
+              subtitle="5 Players"
               selectedMode={selectedMode}
               onSelect={setSelectedMode}
             />
@@ -82,7 +82,7 @@ export default function OnlineModeScreen() {
           <Text style={styles.infoText}>
             {selectedMode === "online_duel"
               ? "Face off against one random opponent. Winner takes +25 Rank Points."
-              : "Chaos mode! 10 players enter, only 1 survives. Winner takes +100 Rank Points."}
+              : "Chaos mode! 5 players enter, only 1 survives. Winner takes +100 Rank Points."}
           </Text>
         </View>
 

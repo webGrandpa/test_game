@@ -1,6 +1,6 @@
 import { db } from "../firebaseConfig";
 import { 
-  ref, set, push, onValue, off, runTransaction, get, update
+  ref, set, push, onValue, runTransaction, get, update
 } from "firebase/database";
 
 const generateRoomCode = () => {
@@ -13,18 +13,16 @@ const generateRoomCode = () => {
 };
 
 const RoomService = {
-  // 👇 NEW: Added this missing function so ResultsScreen works
+  
+  // 🔍 GET SINGLE ROOM DATA
   getRoom: async (roomId) => {
     try {
       const snapshot = await get(ref(db, `rooms/${roomId}`));
       if (!snapshot.exists()) return null;
       
       const data = snapshot.val();
-      
-      // Convert players Object to Array immediately to prevent frontend crashes
-      const playersArray = data.players 
-        ? Object.values(data.players)
-        : [];
+      // Safely convert players object to array
+      const playersArray = data.players ? Object.values(data.players) : [];
 
       return { ...data, players: playersArray };
     } catch (error) {
@@ -33,6 +31,7 @@ const RoomService = {
     }
   },
 
+  // 🏠 CREATE ROOM
   createRoom: async (gameMode, totalBill = 0, customStake = '', splitMethod = 'standard') => {
     try {
       const roomId = generateRoomCode();
@@ -44,7 +43,7 @@ const RoomService = {
         gameMode: gameMode,
         totalBill: totalBill,
         customStake: customStake,
-        splitMethod: splitMethod, // New Field
+        splitMethod: splitMethod,
         rematchStatus: 'none',
         createdAt: Date.now(),
         players: {} 
@@ -57,7 +56,8 @@ const RoomService = {
     }
   },
 
-  joinRoom: async (roomId, playerName) => {
+  // ➕ JOIN ROOM
+  joinRoom: async (roomId, playerName, stats = { wins: 0, gamesPlayed: 0 }) => {
     try {
       const roomRef = ref(db, `rooms/${roomId}`);
       const snapshot = await get(roomRef);
@@ -65,30 +65,32 @@ const RoomService = {
       if (!snapshot.exists()) throw new Error("Room does not exist.");
       const roomData = snapshot.val();
 
-      // Check if player is already inside (for Re-joining/Rematch)
       const players = roomData.players || {};
-      const existingPlayer = Object.keys(players).find(key => players[key].name === playerName);
-      if (existingPlayer) return existingPlayer;
+      
+      // 1. Check if already in room
+      const existingPlayer = Object.values(players).find(p => p.name === playerName);
+      if (existingPlayer) return existingPlayer.id;
 
-      // If playing and not inside, block
+      // 2. Check if game is already playing
       if (roomData.status === 'playing') throw new Error("Game in progress.");
 
-      // Check Limits
+      // 3. Check Capacity
       const count = Object.keys(players).length;
-      if ((roomData.gameMode === 'duel' || roomData.gameMode === 'online_duel') && count >= 2) {
-        throw new Error("Room full.");
-      }
-      if (roomData.gameMode === 'online_royale' && count >= 10) {
-        throw new Error("Room full.");
-      }
+      const isDuel = roomData.gameMode.includes('duel');
+      const isRoyale = roomData.gameMode === 'online_royale';
 
-      // Join
+      if (isDuel && count >= 2) throw new Error("Room is full (2/2).");
+      if (isRoyale && count >= 5) throw new Error("Room is full (5/5)."); // Adjusted to 5 for your Royale mode
+
+      // 4. Add Player
       const newPlayerRef = push(ref(db, `rooms/${roomId}/players`));
       await set(newPlayerRef, {
         id: newPlayerRef.key,
         name: playerName,
         score: 0,
         reaction: '',
+        wins: stats.wins || 0, // Save stats to display in lobby
+        gamesPlayed: stats.gamesPlayed || 0,
         joinedAt: Date.now()
       });
 
@@ -99,8 +101,11 @@ const RoomService = {
     }
   },
 
+  // 🎧 LISTEN TO ROOM UPDATES
   listenToRoom: (roomId, callback) => {
     const roomRef = ref(db, `rooms/${roomId}`);
+    
+    // onValue returns the Unsubscribe function directly
     const unsubscribe = onValue(roomRef, (snapshot) => {
       const data = snapshot.val();
       if (data) {
@@ -112,15 +117,20 @@ const RoomService = {
         callback(null);
       }
     });
-    return () => off(roomRef, unsubscribe);
+
+    // Return the unsubscribe function to be called by useEffect cleanup
+    return unsubscribe;
   },
 
+  // 👆 INCREMENT SCORE (Atomic Transaction)
   incrementScore: async (roomId, playerId) => {
     if (!roomId || !playerId) return;
     const scoreRef = ref(db, `rooms/${roomId}/players/${playerId}/score`);
     try {
       await runTransaction(scoreRef, (score) => (score || 0) + 1);
-    } catch (error) { console.error(error); }
+    } catch (error) { 
+      // console.error("Score update failed", error); // Optional logging
+    }
   },
 
   updateRoomStatus: async (roomId, newStatus) => {
@@ -130,17 +140,24 @@ const RoomService = {
   sendReaction: async (roomId, playerId, emoji) => {
     const rRef = ref(db, `rooms/${roomId}/players/${playerId}`);
     await update(rRef, { reaction: emoji });
+    // Auto-clear after 2.5s
     setTimeout(() => update(rRef, { reaction: '' }), 2500);
   },
 
   requestRematch: async (roomId, requesterName) => {
-    await update(ref(db, `rooms/${roomId}`), { rematchStatus: 'requested', rematchRequester: requesterName });
+    await update(ref(db, `rooms/${roomId}`), { 
+      rematchStatus: 'requested', 
+      rematchRequester: requesterName 
+    });
   },
 
   declineRematch: async (roomId) => {
-    await update(ref(db, `rooms/${roomId}`), { rematchStatus: 'declined' });
+    await update(ref(db, `rooms/${roomId}`), { 
+      rematchStatus: 'declined' 
+    });
   },
 
+  // 🔄 RESET FOR REMATCH
   resetRoom: async (roomId) => {
     const roomRef = ref(db, `rooms/${roomId}`);
     const snapshot = await get(roomRef);
@@ -151,6 +168,7 @@ const RoomService = {
     updates[`rooms/${roomId}/rematchStatus`] = 'none';
     updates[`rooms/${roomId}/rematchRequester`] = null;
 
+    // Reset all players scores
     const players = snapshot.val().players || {};
     Object.keys(players).forEach(key => {
         updates[`rooms/${roomId}/players/${key}/score`] = 0;

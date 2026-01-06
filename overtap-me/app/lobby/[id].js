@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
-import CartoonIcon from '../../components/CartoonIcon'; // 👈 1. Import Icon
+import CartoonIcon from '../../components/CartoonIcon';
 import RoomService from '../../services/RoomService';
 
 export default function LobbyScreen() {
@@ -26,31 +26,35 @@ export default function LobbyScreen() {
         const name = await AsyncStorage.getItem('userName') || 'Unknown';
         setCurrentUser(name);
         
-        // Join Room
+        // 1. Join Room
         const newPlayerId = await RoomService.joinRoom(id, name);
         isSuccessfullyJoined.current = true;
         await AsyncStorage.setItem('currentUserId', newPlayerId);
 
-        // Listen to updates
+        // 2. Listen to updates
         unsubscribe = RoomService.listenToRoom(id, (data) => {
           if (hasJoinedGame.current) return; 
 
           if (data) {
             setRoomData(data);
 
-            // AUTO-START LOGIC
+            // 🤖 AUTO-START LOGIC (For Online Modes Only)
             const playerCount = data.players ? data.players.length : 0;
             const amIHost = data.players && data.players[0].name === name;
+            const isOnline = data.gameMode?.startsWith('online');
 
-            if (data.status === 'waiting' && amIHost) {
-               if (data.gameMode === 'online_duel' && playerCount === 2) {
-                 RoomService.updateRoomStatus(id, 'playing');
-               }
-               if (data.gameMode === 'online_royale' && playerCount === 10) {
+            // Define thresholds
+            const requiredPlayers = data.gameMode === 'online_royale' ? 5 : 2;
+
+            // Only the host triggers the start to prevent double-writes
+            if (isOnline && data.status === 'waiting' && amIHost) {
+               if (playerCount >= requiredPlayers) {
+                 console.log("🤖 Room Full. Auto-Starting...");
                  RoomService.updateRoomStatus(id, 'playing');
                }
             }
 
+            // 🚀 NAVIGATE TO GAME
             if (data.status === 'playing' && isSuccessfullyJoined.current) {
               hasJoinedGame.current = true;
               router.replace(`/game/${id}`);
@@ -81,13 +85,13 @@ export default function LobbyScreen() {
     router.replace('/');
   };
 
-  // 🧮 HELPER: Calculate Win Rate
   const getWinRate = (wins, games) => {
     if (!games || games === 0) return "0%";
     const rate = Math.round((wins / games) * 100);
     return `${rate}%`;
   };
 
+  // 🔄 LOADING STATE
   if (!roomData) return (
     <ScreenWrapper style={styles.center}>
       <ActivityIndicator size="large" color="#fff" />
@@ -95,34 +99,34 @@ export default function LobbyScreen() {
     </ScreenWrapper>
   );
 
+  // 🧠 DERIVED STATE
   const isHost = roomData.players && roomData.players.length > 0 && roomData.players[0].name === currentUser;
-  const isOnlineDuel = roomData.gameMode === 'online_duel';
-  const isOnlineRoyale = roomData.gameMode === 'online_royale';
+  const isOnline = roomData.gameMode?.startsWith('online');
   const playerCount = roomData.players.length;
+  const maxPlayers = roomData.gameMode === 'online_royale' ? 5 : 2;
 
-  let canHostStart = isHost;
-  if (isOnlineDuel && playerCount < 2) canHostStart = false;
-  if (isOnlineRoyale && playerCount < 2) canHostStart = false;
-  
-  let waitingText = "Waiting for Host...";
-  if (isOnlineDuel) waitingText = "Searching for opponent...";
-  if (isOnlineRoyale) waitingText = `Waiting for players (${playerCount}/10)...`;
-  if (isHost && !canHostStart) waitingText = "Waiting for opponents...";
+  // 🎨 DYNAMIC TEXT
+  let statusText = "WAITING FOR HOST...";
+  if (isOnline) {
+    statusText = `SEARCHING... (${playerCount}/${maxPlayers})`;
+    if (playerCount >= maxPlayers) statusText = "STARTING GAME...";
+  } else if (isHost) {
+    statusText = "WAITING FOR PLAYERS...";
+  }
+
+  // 🛡️ BUTTON LOGIC: Only show Start Button for PRIVATE rooms where I am HOST
+  const showStartButton = isHost && !isOnline;
 
   return (
     <ScreenWrapper style={styles.container}>
+      
+      {/* HEADER */}
       <View style={styles.header}>
         <Text style={styles.roomCodeLabel}>
-          {(isOnlineDuel || isOnlineRoyale) ? "MATCHMAKING" : "ROOM CODE"}
+          {isOnline ? "MATCHMAKING" : "ROOM CODE"}
         </Text>
         <Text style={styles.roomCode}>{id}</Text>
         
-        {isOnlineRoyale && (
-          <View style={styles.billBadge}>
-            <Text style={styles.billText}>🏆 10 PLAYERS 🏆</Text>
-          </View>
-        )}
-
         {roomData.gameMode === 'bill_split' && roomData.totalBill && (
           <View style={styles.billBadge}>
             <Text style={styles.billText}>💰 BILL: ${roomData.totalBill}</Text>
@@ -132,20 +136,18 @@ export default function LobbyScreen() {
 
       <Text style={styles.label}>PLAYERS ({playerCount})</Text>
       
+      {/* PLAYER LIST */}
       <FlatList
         data={roomData.players}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         renderItem={({ item, index }) => {
-          // 🏆 Calculate Stats for UI
           const winRate = getWinRate(item.wins || 0, item.gamesPlayed || 0);
           const isMe = item.name === currentUser;
 
           return (
             <View style={[styles.playerCard, isMe && styles.myCard]}>
-              
               <View style={styles.leftSection}>
-                {/* 2. New Icon Logic */}
                 <View style={{ marginRight: 12 }}>
                     <CartoonIcon 
                         text={item.name.charAt(0)} 
@@ -153,43 +155,40 @@ export default function LobbyScreen() {
                         color={isMe ? "#4CD964" : (index === 0 ? "#FFD700" : "#4FACFE")}
                     />
                 </View>
-
                 <View>
                     <View style={{flexDirection:'row', alignItems:'center'}}>
                         {index === 0 && <Text style={styles.crown}>👑</Text>}
                         <Text style={styles.playerName}>{item.name}</Text>
                         {isMe && <Text style={styles.youTag}>(YOU)</Text>}
                     </View>
-                    
-                    {/* 3. WIN RATE BADGE */}
                     <View style={styles.winRateContainer}>
                         <Text style={styles.winRateLabel}>WIN RATE:</Text>
                         <Text style={[
                             styles.winRateValue, 
-                            // Color code: High (>50%) is Green, Low is Orange
                             { color: parseInt(winRate) >= 50 ? '#4CD964' : '#FFA500' }
                         ]}>{winRate}</Text>
                     </View>
                 </View>
               </View>
-
             </View>
           );
         }}
       />
 
+      {/* FOOTER */}
       <View style={styles.footer}>
-        {canHostStart ? (
+        
+        {/* 1. START BUTTON (Private Host Only) */}
+        {showStartButton && (
           <CartoonButton title="START GAME" onPress={handleStartGame} />
-        ) : (
+        )}
+
+        {/* 2. WAITING STATUS (Everyone Else + Online Modes) */}
+        {!showStartButton && (
           <View style={styles.waitingBadge}>
             <ActivityIndicator color="white" style={{ marginRight: 10 }} />
-            <Text style={styles.waitingText}>{waitingText}</Text>
+            <Text style={styles.waitingText}>{statusText}</Text>
           </View>
-        )}
-        
-        {canHostStart && isOnlineRoyale && playerCount < 10 && (
-           <Text style={styles.hint}>Waiting for more... or Start now!</Text>
         )}
 
         <View style={{ marginTop: 15 }}>
@@ -225,7 +224,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.1, elevation: 2
   },
-  myCard: { borderWidth: 2, borderColor: '#4CD964' }, // Green border for me
+  myCard: { borderWidth: 2, borderColor: '#4CD964' }, 
 
   leftSection: { flexDirection: 'row', alignItems: 'center' },
   
@@ -233,14 +232,12 @@ const styles = StyleSheet.create({
   playerName: { fontSize: 18, fontWeight: '900', color: '#333' },
   youTag: { color: '#4CD964', fontWeight: 'bold', fontSize: 12, marginLeft: 5 },
 
-  // Win Rate Styles
   winRateContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
   winRateLabel: { fontSize: 10, color: '#888', fontWeight: 'bold', marginRight: 4 },
   winRateValue: { fontSize: 12, fontWeight: '900' },
   
   footer: { marginTop: 20, marginBottom: 40 },
   waitingBadge: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.2)', padding: 15, borderRadius: 15 },
-  waitingText: { color: 'white', fontSize: 16, fontWeight: '600', fontStyle: 'italic' },
-  hint: { color: 'white', textAlign: 'center', marginTop: 10, opacity: 0.8 },
+  waitingText: { color: 'white', fontSize: 16, fontWeight: '600', fontStyle: 'italic', textTransform: 'uppercase' },
   loadingText: { color: 'white', marginTop: 10, fontSize: 18 }
 });
