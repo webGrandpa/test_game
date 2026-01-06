@@ -20,6 +20,10 @@
   - New screen showing Top 100 players.
   - Highlights current user in blue.
   - Gold, Silver, and Bronze badges for the Top 3.
+- **Revenge / Rematch System** ⚔️:
+  - Players in 1v1 modes can instantly request a rematch.
+  - Opponents receive a challenge popup to Accept or Decline.
+  - Smart logic ensures only the loser can offer revenge, and only the winner sees the challenge.
 
 ### 🛠️ Codebase Refactoring
 

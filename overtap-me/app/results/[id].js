@@ -13,6 +13,8 @@ import { useInterstitialAd } from '../../hooks/useInterstitialAd';
 // 🧩 COMPONENTS
 import BillReceipt from '../../components/results/BillReceipt';
 import RankedResultsTable from '../../components/results/RankedResultsTable';
+import RevengeSection from '../../components/results/RevengeSection';
+import TieBreakerSection from '../../components/results/TieBreakerSection';
 
 // 🛠️ UTILS
 import { calculateBillSplit } from '../../utils/ResultUtils';
@@ -27,11 +29,14 @@ export default function ResultsScreen() {
   // 💰 Setup Interstitial Ad
   const { showInterstitialAd } = useInterstitialAd();
   const [currentUserId, setCurrentUserId] = useState(null);
+  const [currentUserName, setCurrentUserName] = useState(null);
 
   useEffect(() => {
     const initUser = async () => {
         const uid = await UserService.getUserId();
+        const name = await AsyncStorage.getItem('userName');
         setCurrentUserId(uid);
+        setCurrentUserName(name);
     };
     initUser();
 
@@ -42,6 +47,11 @@ export default function ResultsScreen() {
         if (data.status === 'waiting') {
             router.replace(`/lobby/${id}`);
             return;
+        }
+
+        // 🛑 REMATCH DECLINED?
+        if (data.rematchStatus === 'declined') {
+             // Optional: Handle decline UI here
         }
 
         // 1. Process Players
@@ -119,7 +129,6 @@ export default function ResultsScreen() {
   const handleRankUpdate = async (gameMode, sortedPlayers) => {
      try {
         const myName = await AsyncStorage.getItem('userName');
-        // Use PRE-CALCULATED rankChange
         const myPlayer = sortedPlayers.find(p => p.name === myName);
         const points = myPlayer ? (myPlayer.rankChange || 0) : 0;
         if (points !== 0) {
@@ -134,12 +143,25 @@ export default function ResultsScreen() {
   };
 
   const handleRematch = async () => {
+      // ⚠️ EXISTING (Private Tie Only)
       await RoomService.resetRoom(id);
-      // Listener will handle navigation to Lobby
+  };
+
+  // ⚔️ REVENGE SYSTEM HANDLERS
+  const handleRequestRematch = async () => {
+      const myId = await UserService.getUserId(); // SEND ID NOT NAME
+      await RoomService.requestRematch(id, myId);
+  };
+
+  const handleAcceptRematch = async () => {
+      await RoomService.resetRoom(id);
+  };
+
+  const handleDeclineRematch = async () => {
+      await RoomService.declineRematch(id);
   };
 
   const handleGiveUp = async () => {
-      // Find the OTHER player (Winner)
       const myId = await UserService.getUserId();
       const opponent = calculatedPlayers.find(p => p.id !== myId);
       if (opponent) {
@@ -160,6 +182,9 @@ export default function ResultsScreen() {
   // DRAW LOGIC CHECK
   const isTie = !roomData.tieResolution && (roomData.isTie || (calculatedPlayers.length >= 2 && calculatedPlayers[0].score === calculatedPlayers[1].score && !isBillSplit));
   const isOnline = roomData.gameMode.startsWith('online');
+  
+  // DETERMINE IF WINNER (Index 0) - USE NAME MATCH
+  const isWinner = calculatedPlayers.length > 0 && calculatedPlayers[0].name === currentUserName;
 
   return (
     <ScreenWrapper style={styles.container} variant={isBillSplit ? 'bill_split' : 'home'}>
@@ -185,29 +210,24 @@ export default function ResultsScreen() {
         
         {/* 3. ⚔️ PRIVATE TIE BREAKER UI */}
         {isTie && !isOnline && (
-            <View style={styles.tieBreakerContainer}>
-                <Text style={styles.tieTitle}>STALEMATE DETECTED!</Text>
-                <Text style={styles.tieSub}>You cannot leave until a winner is decided!</Text>
-                
-                <View style={styles.tieButtons}>
-                    <CartoonButton 
-                        title="REMATCH" 
-                        onPress={handleRematch} 
-                        variant="success"
-                        style={{flex:1, marginRight:10}}
-                    />
-                    <CartoonButton 
-                        title="GIVE UP" 
-                        onPress={handleGiveUp} 
-                        variant="danger"
-                        style={{flex:1, marginLeft:10}}
-                    />
-                </View>
-            </View>
+            <TieBreakerSection onRematch={handleRematch} onGiveUp={handleGiveUp} />
         )}
 
-        {/* Hide Back Button if handling private tie */}
-        {(!isTie || isOnline) && (
+        {/* 4. ⚔️ REVENGE SYSTEM UI (1v1 Modes Only) */}
+        {!isTie && !isBillSplit && (roomData.gameMode.includes('duel')) && (
+            <RevengeSection 
+                rematchStatus={roomData.rematchStatus}
+                rematchRequesterId={roomData.rematchRequester} // NOW COMPARING ID WITH ID
+                currentUserId={currentUserId}
+                isWinner={isWinner}
+                onRequest={handleRequestRematch}
+                onAccept={handleAcceptRematch}
+                onDecline={handleDeclineRematch}
+            />
+        )}
+
+        {/* Hide Back Button if handling private tie OR waiting for revenge */}
+        {(!isTie || isOnline) && roomData.rematchStatus !== 'requested' && (
             <View style={styles.footer}>
             <CartoonButton 
                 title="BACK TO MENU" 
@@ -233,13 +253,4 @@ const styles = StyleSheet.create({
   loadingText: { color: 'white', marginTop: 10, fontSize: 18, fontFamily: 'TitanOne_400Regular' },
   
   footer: { width: '100%', alignItems: 'center' },
-
-  // TIE BREAKER
-  tieBreakerContainer: { 
-      width: '100%', backgroundColor: 'rgba(0,0,0,0.5)', padding: 20, borderRadius: 20, 
-      alignItems: 'center', marginTop: 10, borderWidth: 2, borderColor: '#FFD700',
-  },
-  tieTitle: { fontFamily: 'TitanOne_400Regular', color: '#FFD700', fontSize: 24, marginBottom: 5 },
-  tieSub: { color: 'white', fontSize: 14, marginBottom: 20, textAlign: 'center' },
-  tieButtons: { flexDirection: 'row', width: '100%', justifyContent: 'space-between' }
 });
