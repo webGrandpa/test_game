@@ -16,6 +16,10 @@
   - Detailed post-match breakdown with Rank Changes (`+25`, `-15`, etc.).
   - **Tie Handling**: Online matches now award split points for draws (+10 Duel, +40 Royale).
   - **Private Match Tie Breaker**: Added "Rematch" ⚔️ and "Give Up" 🏳️ options for private stalemates.
+- **Global Leaderboard** 🏆:
+  - New screen showing Top 100 players.
+  - Highlights current user in blue.
+  - Gold, Silver, and Bronze badges for the Top 3.
 
 ### 🛠️ Codebase Refactoring
 

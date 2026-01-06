@@ -1,5 +1,5 @@
 import { db } from "../firebaseConfig";
-import { ref, get, update, runTransaction } from "firebase/database";
+import { ref, get, update, runTransaction, query, orderByChild, limitToLast } from "firebase/database";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const INITIAL_RANK = 500;
@@ -77,6 +77,33 @@ const RankService = {
       }
     } catch (e) {
       console.error("User Init Error:", e);
+    }
+  },
+  // 4. 🌍 Get Global Leaderboard (Top 100)
+  getGlobalLeaderboard: async () => {
+    try {
+      const usersRef = ref(db, 'users');
+      // Firebase sorts ASCENDING. We want HIGHEST first.
+      // So we get the last 100 items (highest ranks)
+      const q = query(usersRef, orderByChild('rank'), limitToLast(100));
+      
+      const snapshot = await get(q);
+      if (!snapshot.exists()) return [];
+
+      const leaderboard = [];
+      snapshot.forEach((child) => {
+          leaderboard.push({
+              id: child.key,
+              ...child.val()
+          });
+      });
+
+      // Reverse to show Highest -> Lowest
+      return leaderboard.reverse(); 
+
+    } catch (error) {
+      console.error("Leaderboard Error:", error);
+      return [];
     }
   }
 };

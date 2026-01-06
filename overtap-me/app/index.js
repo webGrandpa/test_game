@@ -105,6 +105,19 @@ export default function Home() {
             />
           </TouchableOpacity>
         )}
+
+        {/* 🏆 LEADERBOARD ICON */}
+        <TouchableOpacity 
+          style={styles.vipBadgeContainer} 
+          activeOpacity={0.8}
+          onPress={() => router.push('/leaderboard')}
+        >
+          <Image 
+            source={require('../assets/images/leaderboard.png')} 
+            style={{ width: 55, height: 55 }} 
+            resizeMode="contain"
+          />
+        </TouchableOpacity>
       </View>
 
       {/* 👑 TITLE */}
@@ -123,6 +136,7 @@ export default function Home() {
           </TouchableOpacity>
         </View>
       </View>
+
 
       <Text style={styles.footer}>v1.0</Text>
       
