@@ -33,7 +33,7 @@ const RoomService = {
     }
   },
 
-  createRoom: async (gameMode, totalBill = 0, customStake = '') => {
+  createRoom: async (gameMode, totalBill = 0, customStake = '', splitMethod = 'standard') => {
     try {
       const roomId = generateRoomCode();
       const roomRef = ref(db, `rooms/${roomId}`);
@@ -44,6 +44,7 @@ const RoomService = {
         gameMode: gameMode,
         totalBill: totalBill,
         customStake: customStake,
+        splitMethod: splitMethod, // New Field
         rematchStatus: 'none',
         createdAt: Date.now(),
         players: {} 
