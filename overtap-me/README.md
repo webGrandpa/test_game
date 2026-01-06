@@ -1,0 +1,41 @@
+# Overtap Me 🎮
+
+**Overtap Me** is a high-energy multiplayer tapping game where speed is everything! Challenge friends or match with players online in intense 1v1 Duels or 5-player Battle Royales.
+
+## 🚀 Recent Updates (Jan 6, 2026)
+
+### ✨ New Features
+
+- **Ranked Mode & Stats**:
+  - Players now have a persistent Rank (Elo-style) and Win Rate.
+  - Lobby displays opponent stats before the match starts.
+- **VS Screen**:
+  - Added a dramatic "Versus" screen during the 3-second countdown.
+  - Shows matchups, ranks, and player names before the action begins.
+- **Ranked Results**:
+  - Detailed post-match breakdown with Rank Changes (`+25`, `-15`, etc.).
+  - **Tie Handling**: Online matches now award split points for draws (+10 Duel, +40 Royale).
+  - **Private Match Tie Breaker**: Added "Rematch" ⚔️ and "Give Up" 🏳️ options for private stalemates.
+
+### 🛠️ Codebase Refactoring
+
+- **Modular Architecture**: Split large screens into smaller, reusable components:
+  - `components/results/BillReceipt.js`: Dedicated UI for the Bill Split mode.
+  - `components/results/RankedResultsTable.js`: Clean table for game scores.
+  - `components/game/VSScreen.js`: Isolated the pre-game countdown UI.
+  - `components/create/ModeCard.js`: Reusable selection cards for the Create screen.
+- **Utilities**: Extracted logic to `utils/ResultUtils.js` for better separation of concerns.
+
+## 🕹️ Game Modes
+
+1.  **Online Duel (1v1)**: Ranked matchmaking. Win to climb the leaderboard!
+2.  **Online Royale**: 5-player chaos. Last one standing takes the glory.
+3.  **Private Duel**: Challenge a specific friend via Room Code.
+4.  **Party Mode**: Group fun for everyone.
+5.  **Bill Split**: The loser pays the dinner bill! (Includes "Weighted Split", "Winner Free", and "Loser Pays All" options).
+
+## 📱 Tech Stack
+
+- **Frontend**: React Native (Expo)
+- **Backend**: Firebase Realtime Database
+- **Build**: EAS Build (Android APK)

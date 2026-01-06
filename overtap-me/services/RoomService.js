@@ -177,6 +177,13 @@ const RoomService = {
     });
 
     await update(ref(db), updates);
+  },
+
+  // 🏳️ RESOLVE TIE (Give Up)
+  resolveTie: async (roomId, winnerId) => {
+      await update(ref(db, `rooms/${roomId}`), {
+          tieResolution: { winnerId, reason: 'surrender' }
+      });
   }
 };
 
