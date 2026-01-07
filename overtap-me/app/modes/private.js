@@ -79,7 +79,7 @@ export default function PrivateModeScreen() {
         selectedMode,
         billAmount,
         finalNote,
-        selectedSplit // Pass the split method
+        selectedSplit
       );
       router.replace(`/lobby/${roomId}`);
     } catch (error) {

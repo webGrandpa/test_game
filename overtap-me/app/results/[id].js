@@ -207,6 +207,20 @@ export default function ResultsScreen() {
                 isTie={isTie} 
             />
         )}
+
+        {/* 2.5 🎲 STAKE / PUNISHMENT (Duel Only) */}
+        {!isTie && !isBillSplit && roomData.customStake && roomData.gameMode === 'duel' && (
+            <View style={styles.stakeCard}>
+                <Text style={styles.stakeTitle}>PUNISHMENT</Text>
+                <Text style={styles.stakeText}>
+                    <Text style={{fontWeight: '900', color: '#FF6B6B'}}>
+                        {calculatedPlayers[calculatedPlayers.length - 1]?.name}
+                    </Text> 
+                    {' '}HAS TO:
+                </Text>
+                <Text style={styles.stakeValue}>"{roomData.customStake}"</Text>
+            </View>
+        )}
         
         {/* 3. ⚔️ PRIVATE TIE BREAKER UI */}
         {isTie && !isOnline && (
@@ -253,4 +267,38 @@ const styles = StyleSheet.create({
   loadingText: { color: 'white', marginTop: 10, fontSize: 18, fontFamily: 'TitanOne_400Regular' },
   
   footer: { width: '100%', alignItems: 'center' },
+
+  // Punishments
+  stakeCard: {
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    padding: 20,
+    borderRadius: 20,
+    width: '100%',
+    maxWidth: 350,
+    alignItems: 'center',
+    marginBottom: 20,
+    borderWidth: 3,
+    borderColor: '#FF6B6B',
+    transform: [{ rotate: '-2deg' }]
+  },
+  stakeTitle: {
+    fontFamily: 'TitanOne_400Regular',
+    fontSize: 18,
+    color: '#FF6B6B',
+    marginBottom: 10
+  },
+  stakeText: {
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '600',
+    marginBottom: 5,
+    textAlign: 'center'
+  },
+  stakeValue: {
+    fontFamily: 'TitanOne_400Regular',
+    fontSize: 24,
+    color: '#333',
+    textAlign: 'center',
+    marginTop: 5
+  },
 });

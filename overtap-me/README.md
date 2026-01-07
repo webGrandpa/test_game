@@ -15,7 +15,8 @@
 - **Ranked Results**:
   - Detailed post-match breakdown with Rank Changes (`+25`, `-15`, etc.).
   - **Tie Handling**: Online matches now award split points for draws (+10 Duel, +40 Royale).
-  - **Private Match Tie Breaker**: Added "Rematch" ⚔️ and "Give Up" 🏳️ options for private stalemates.
+  - **Private Match Tie Breaker**: Added "Rematch" ⚔️ and "Give Up" 🏳️ options for private
+    stalemates.
 - **Global Leaderboard** 🏆:
   - New screen showing Top 100 players.
   - Highlights current user in blue.
@@ -24,6 +25,28 @@
   - Players in 1v1 modes can instantly request a rematch.
   - Opponents receive a challenge popup to Accept or Decline.
   - Smart logic ensures only the loser can offer revenge, and only the winner sees the challenge.
+- **Private Duel Punishment** 📝:
+  - In private 1v1 duels, the results screen now displays the loser's "punishment" (the custom stake entered during creation).
+  - e.g., "Goga HAS TO: Buy Dinner".
+
+### 🔥 Firebase Configuration Requirements
+
+To ensure the **Leaderboard** and **Matchmaking** work correctly, the following Index Rules must be applied in the Firebase Console:
+
+```json
+{
+  "rules": {
+    ".read": true,
+    ".write": true,
+    "rooms": {
+      ".indexOn": ["createdAt"]
+    },
+    "users": {
+      ".indexOn": ["rank"]
+    }
+  }
+}
+```
 
 ### 🛠️ Codebase Refactoring
 
