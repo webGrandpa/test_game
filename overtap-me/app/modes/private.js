@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,6 +16,7 @@ import ScreenWrapper from "../../components/ScreenWrapper";
 import CartoonButton from "../../components/CartoonButton";
 import RoomService from "../../services/RoomService";
 import ModeLoader from "../../components/ModeLoader";
+import { useAlert } from "../../context/AlertContext";
 import SplitOption from "./ui/SplitOption";
 import ModeCard from "./ui/ModeCard";
 
@@ -46,6 +46,7 @@ const PARTY_HINTS = [
 
 export default function PrivateModeScreen() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [selectedMode, setSelectedMode] = useState("duel");
   const [billAmount, setBillAmount] = useState("");
   const [customInput, setCustomInput] = useState("");
@@ -60,7 +61,7 @@ export default function PrivateModeScreen() {
       selectedMode === "bill_split" &&
       (!billAmount || parseFloat(billAmount) <= 0)
     ) {
-      Alert.alert("Missing Amount", "Please enter the total bill amount.");
+      showAlert("Missing Amount", "Please enter the total bill amount.");
       return;
     }
 
@@ -84,7 +85,7 @@ export default function PrivateModeScreen() {
       router.replace(`/lobby/${roomId}`);
     } catch (error) {
       setIsCreating(false);
-      Alert.alert("Error", "Could not create room.");
+      showAlert("Error", "Could not create room.");
     }
   };
 
@@ -245,7 +246,7 @@ export default function PrivateModeScreen() {
   );
 }
 
-export const styles = StyleSheet.create({
+const styles = StyleSheet.create({
   scrollContent: { padding: 15, paddingBottom: 30 },
   headerTitle: {
     fontFamily: "TitanOne_400Regular",
@@ -266,51 +267,6 @@ export const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.3)",
   },
   grid: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  card: {
-    flex: 1,
-    backgroundColor: "white",
-    borderRadius: 20,
-    padding: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 50,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  cardSelected: {
-    backgroundColor: "white",
-    transform: [{ scale: 1.02 }],
-    borderWidth: 3,
-    borderColor: "#FFD700",
-  },
-  cardIcon: { width: 100, height: 100, marginTop: -20, marginBottom: -20 },
-  cardTextContainer: { alignItems: "center", marginTop: 10, marginBottom: 5 },
-  cardTitle: {
-    fontFamily: "TitanOne_400Regular",
-    fontSize: 13,
-    color: "#444",
-    textAlign: "center",
-  },
-  textSelected: { color: "#000" },
-  cardSubtitle: {
-    fontSize: 10,
-    color: "#888",
-    fontWeight: "600",
-    textAlign: "center",
-    marginTop: 2,
-  },
-  checkRing: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: "#FFD700",
-  },
   inputContainer: { marginBottom: 15, alignItems: "center" },
   inputLabel: {
     fontFamily: "TitanOne_400Regular",
@@ -357,35 +313,11 @@ export const styles = StyleSheet.create({
   },
   chipText: { color: "white", fontWeight: "bold", fontSize: 13 },
 
-  // Split Styles
   splitRow: {
     flexDirection: "row",
     gap: 8,
     width: "100%",
     paddingHorizontal: 10,
-  },
-  splitCard: {
-    flex: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.5)",
-    padding: 10,
-    borderRadius: 12,
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: "transparent",
-  },
-  splitCardSelected: { backgroundColor: "white", borderColor: "#FFD700" },
-  splitTitle: {
-    color: "gray",
-    fontWeight: "bold",
-    fontSize: 12,
-    marginBottom: 4,
-    textAlign: "center",
-  },
-  splitDesc: {
-    color: "rgba(88, 87, 87, 0.70)",
-    fontSize: 9,
-    textAlign: "center",
-    lineHeight: 12,
   },
   footer: { marginTop: 5, width: "100%", alignItems: "center" },
   backButton: { marginTop: 20, padding: 10 },

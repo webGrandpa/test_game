@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, TouchableOpacity, Alert, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, Animated, TouchableOpacity, Image, Platform } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -11,9 +11,11 @@ import BottomBannerAd from '../components/BottomBannerAd';
 import { useInterstitialAd } from '../hooks/useInterstitialAd';
 import PremiumService from '../services/PremiumService';
 import PremiumModal from '../components/PremiumModal';
+import { useAlert } from '../context/AlertContext';
 
 export default function Home() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const floatAnim = useRef(new Animated.Value(0)).current;
   const [isPremium, setIsPremium] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -24,26 +26,31 @@ export default function Home() {
 
   useInterstitialAd();
 
-  useEffect(() => {
-    SoundService.init(); 
-    // PremiumService.resetPremium();
-    
-    const checkPremium = async () => {
-      const status = await PremiumService.isPremium();
-      setIsPremium(status);
-    };
-    checkPremium();
-    PremiumService.addListener(setIsPremium);
+  // 🔄 RELOAD DATA WHENEVER SCREEN IS FOCUSED
+  useFocusEffect(
+    useCallback(() => {
+      const fetchData = async () => {
+        // 1. Check Premium
+        const status = await PremiumService.isPremium();
+        setIsPremium(status);
 
-    const checkUser = async () => {
-      let storedName = await AsyncStorage.getItem('userName');
-      if (!storedName) {
-        storedName = `Player${Math.floor(Math.random() * 1000)}`;
-        await AsyncStorage.setItem('userName', storedName);
-      }
-      setUserName(storedName);
-    };
-    checkUser();
+        // 2. Check User Name
+        let storedName = await AsyncStorage.getItem('userName');
+        if (!storedName) {
+            storedName = `Player${Math.floor(Math.random() * 1000)}`;
+            await AsyncStorage.setItem('userName', storedName);
+        }
+        setUserName(storedName);
+      };
+
+      fetchData();
+      SoundService.init(); 
+    }, [])
+  );
+
+  useEffect(() => {
+    // Listener for real-time updates (e.g. if bought elsewhere)
+    PremiumService.addListener(setIsPremium);
 
     Animated.loop(
       Animated.sequence([
@@ -72,16 +79,29 @@ export default function Home() {
   };
 
   const handleBuyReal = async () => {
-    await PremiumService.buyPremium();
-    setModalVisible(false);
-    SoundService.play('win');
-    Alert.alert("Success", "Welcome to the Club! 👑");
+    // 🛡️ CONFIRMATION DIALOG (Custom Alert)
+    showAlert(
+      "Confirm Purchase",
+      "Do you want to buy Premium for $1.99?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { 
+          text: "Buy", 
+          onPress: async () => {
+            await PremiumService.buyPremium();
+            setModalVisible(false);
+            SoundService.play('win');
+            showAlert("Success", "Welcome to the Club! 👑");
+          } 
+        }
+      ]
+    );
   };
 
   return (
     <ScreenWrapper variant="home" style={styles.container}>
       
-      {/* 👤 PROFILE & VIP BUTTON */}
+      {/* 2. PROFILE SECTION (Top Left) */}
       <View style={styles.leftContainer}>
         <CartoonIcon 
           text={userName ? userName.charAt(0) : '?'} 
@@ -155,18 +175,19 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
   
-  leftContainer: { position: 'absolute', top: 30, left: 10, zIndex: 10, alignItems: 'center' },
+  // 📱 FIXED LAYOUT: Use percentage top or SafeArea considerations
+  leftContainer: { 
+    position: 'absolute', 
+    top: Platform.OS === 'ios' ? 60 : 40, 
+    left: 20, 
+    zIndex: 10, 
+    alignItems: 'center' 
+  },
   
-vipBadgeContainer: {
-    marginTop: 30, 
+  vipBadgeContainer: {
+    marginTop: 20,
     shadowColor: '#000', shadowOffset: {width:0, height:4}, shadowOpacity:0, elevation: 5
   },
-  
-  tempVipBadge: {
-    backgroundColor: '#FF3B30', width: 50, height: 50, borderRadius: 25,
-    justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#FFD700'
-  },
-  vipText: { color: 'white', fontWeight: '900', fontSize: 14 },
 
   header: { marginBottom: 30, alignItems: 'center' },
   titleTop: { fontFamily: 'TitanOne_400Regular', fontSize: 55, color: '#FFFFFF', textShadowColor: '#000', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0, marginBottom: -15, zIndex: 2, letterSpacing: 2 },

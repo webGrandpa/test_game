@@ -1,13 +1,15 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, BackHandler } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import RoomService from '../../services/RoomService';
 import SoundService from '../../services/SoundService';
 import { useInterstitialAd } from '../../hooks/useInterstitialAd';
 import { UserService } from '../../services/UserService';
 import CartoonIcon from '../../components/CartoonIcon';
+import { useAlert } from '../../context/AlertContext';
 
 // 🧩 COMPONENTS
 import VSScreen from '../../components/game/VSScreen';
@@ -15,6 +17,7 @@ import VSScreen from '../../components/game/VSScreen';
 export default function GameScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { showAlert } = useAlert();
   const { showInterstitialAd } = useInterstitialAd();
 
   const [countdown, setCountdown] = useState(3);
@@ -24,6 +27,7 @@ export default function GameScreen() {
   const [playerId, setPlayerId] = useState(null);
   const [isGameActive, setIsGameActive] = useState(false);
   const [incomingReactionKey, setIncomingReactionKey] = useState(null); 
+  const [isMuted, setIsMuted] = useState(!SoundService.soundEnabled);
   
   const [players, setPlayers] = useState([]); // 👥 Store Players for VS Screen
 
@@ -38,6 +42,7 @@ export default function GameScreen() {
 
   useEffect(() => {
     SoundService.init();
+    setIsMuted(!SoundService.soundEnabled);
 
     const initGame = async () => {
       const storedId = await AsyncStorage.getItem('currentUserId');
@@ -73,8 +78,30 @@ export default function GameScreen() {
         }
     });
 
+    // 🔙 BACK BUTTON HANDLER
+    const backAction = () => {
+      showAlert("Exit Game?", "You will lose your progress!", [
+        {
+          text: "Cancel",
+          style: "cancel"
+        },
+        { 
+          text: "YES, EXIT", 
+          onPress: () => {
+             router.replace('/'); 
+          } 
+        }
+      ]);
+      return true; // Prevent default behavior
+    };
+    const backHandler = BackHandler.addEventListener(
+      "hardwareBackPress",
+      backAction
+    );
+
     return () => {
       unsubscribe();
+      backHandler.remove();
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [playerId]); 
@@ -112,12 +139,14 @@ export default function GameScreen() {
   };
 
   const startGameTimer = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current);
-          endGame(); 
-          return 0;
+        // 🛑 SYNC FIX: Allow user to see "0" for a second before ending
+        if (prev === 0) {
+           clearInterval(timerRef.current);
+           endGame();
+           return 0;
         }
         return prev - 1;
       });
@@ -126,8 +155,29 @@ export default function GameScreen() {
 
   const endGame = async () => {
     setIsGameActive(false);
-    await UserService.updateStats(myScore, false, gameModeRef.current);
+
+    // 🏆 CALCULATE WINNER FOR AUDIO & STATS
+    let isWinner = false;
+    const opponentScores = players.filter(p => p.id !== playerId).map(p => p.score || 0);
+    
+    if (opponentScores.length === 0) {
+        // Single Player Mode
+        isWinner = true; // Always win against yourself? Or add threshold logic.
+    } else {
+        const maxOpponentScore = Math.max(...opponentScores);
+        if (myScore > maxOpponentScore) isWinner = true;
+    }
+
+    // 🔊 IMMEDIATE END GAME SOUND
+    if (isWinner) {
+        SoundService.play('win');
+    } else {
+        SoundService.play('lose');
+    }
+
+    await UserService.updateStats(myScore, isWinner, gameModeRef.current);
     showInterstitialAd();
+    
     setTimeout(() => {
       router.replace(`/results/${id}`);
     }, 1000);
@@ -147,7 +197,15 @@ export default function GameScreen() {
     SoundService.vibrate('light'); 
   };
 
+  const toggleMute = async () => {
+     const newState = await SoundService.toggleSound();
+     // If you have separate music toggle, you might want to toggle that too or call both
+     // await SoundService.toggleMusic(); 
+     setIsMuted(!newState);
+  };
+
   const currentReactionData = incomingReactionKey ? REACTION_CONFIG[incomingReactionKey] : null;
+  const isMultiplayer = players.length > 1;
 
   return (
     <ScreenWrapper style={styles.container}>
@@ -163,6 +221,14 @@ export default function GameScreen() {
           /* 2. GAME AREA (After Countdown) */
           <>
             <View style={styles.header}>
+                <TouchableOpacity onPress={toggleMute} style={styles.muteButton}>
+                    <Ionicons 
+                      name={isMuted ? "volume-mute" : "volume-high"} 
+                      size={24} 
+                      color="white" 
+                    />
+                </TouchableOpacity>
+
                 <Text style={styles.timerLabel}>TIME LEFT</Text>
                 <Text style={[styles.timer, { color: timeLeft < 4 ? '#FF6B6B' : 'white' }]}>
                 {timeLeft}
@@ -191,13 +257,18 @@ export default function GameScreen() {
                 <Text style={styles.scoreLabel}>SCORE</Text>
                 <Text style={styles.score}>{myScore}</Text>
 
-                <TouchableOpacity style={[styles.emojiBtn, styles.emojiLeft]} onPress={() => sendEmoji("snail")}>
-                    <Image source={REACTION_CONFIG.snail.image} style={styles.emojiBtnImage} resizeMode="contain" />
-                </TouchableOpacity>
+                {/* 🙈 DUMMY BUTTONS HIDDEN IF SINGLE PLAYER */}
+                {isMultiplayer && (
+                    <>
+                        <TouchableOpacity style={[styles.emojiBtn, styles.emojiLeft]} onPress={() => sendEmoji("snail")}>
+                            <Image source={REACTION_CONFIG.snail.image} style={styles.emojiBtnImage} resizeMode="contain" />
+                        </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.emojiBtn, styles.emojiRight]} onPress={() => sendEmoji("laugh")}>
-                    <Image source={REACTION_CONFIG.laugh.image} style={styles.emojiBtnImage} resizeMode="contain" />
-                </TouchableOpacity>
+                        <TouchableOpacity style={[styles.emojiBtn, styles.emojiRight]} onPress={() => sendEmoji("laugh")}>
+                            <Image source={REACTION_CONFIG.laugh.image} style={styles.emojiBtnImage} resizeMode="contain" />
+                        </TouchableOpacity>
+                    </>
+                )}
             </View>
           </>
       )}
@@ -207,7 +278,8 @@ export default function GameScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20 },
-  header: { alignItems: 'center', marginTop: 20, height: 100 },
+  header: { alignItems: 'center', marginTop: 20, height: 100, width: '100%', position: 'relative' },
+  muteButton: { position: 'absolute', left: 0, top: 0, padding: 10, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 20 },
   timerLabel: { color: 'white', fontWeight: 'bold', fontSize: 16 },
   timer: { fontSize: 80, fontWeight: '900', color: 'white' },
   gameArea: { flex: 1, justifyContent: 'center', alignItems: 'center' },

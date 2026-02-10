@@ -8,10 +8,12 @@ import CartoonIcon from '../../components/CartoonIcon';
 import RoomService from '../../services/RoomService';
 import RankService from '../../services/RankService'; // 👈 Import
 import { UserService } from '../../services/UserService'; // 👈 Import
+import { useAlert } from '../../context/AlertContext';
 
 export default function LobbyScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [roomData, setRoomData] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   
@@ -77,8 +79,17 @@ export default function LobbyScreen() {
 
       } catch (error) {
         console.error("Join Error:", error);
-        Alert.alert("Access Denied", error.message || "Could not join room.");
-        router.replace('/'); 
+        
+        let title = "Access Denied";
+        let message = error.message || "Could not join room.";
+
+        // 🛑 Handle Specific 404 Error
+        if (message.includes("does not exist") || message.includes("not found")) {
+            title = "Room Not Found";
+            message = "Check the room code and try again.";
+        }
+
+        showAlert(title, message, [{ text: "OK", onPress: () => router.replace('/') }]);
       }
     };
 

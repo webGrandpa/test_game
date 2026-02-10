@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -7,6 +7,7 @@ import CartoonButton from '../components/CartoonButton';
 import RoomService from '../services/RoomService'; 
 import MatchmakingService from '../services/MatchmakingService'; 
 import ModeLoader from '../components/ModeLoader'; 
+import { useAlert } from '../context/AlertContext';
 import ModeCard from '../components/create/ModeCard';
 
 // 🖼️ ICON MAPPING
@@ -22,6 +23,7 @@ const SUGGESTIONS = ["Clean Room 🧹", "Wash Dishes 🍽️", "Coffee ☕", "Bu
 
 export default function CreateRoom() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [selectedMode, setSelectedMode] = useState('duel'); 
   const [billAmount, setBillAmount] = useState('');
   const [customStake, setCustomStake] = useState(''); 
@@ -31,7 +33,7 @@ export default function CreateRoom() {
     if (isCreating) return;
     Keyboard.dismiss(); 
     if (selectedMode === 'bill_split' && (!billAmount || parseFloat(billAmount) <= 0)) {
-      Alert.alert("Missing Amount", "Please enter the total bill amount.");
+      showAlert("Missing Amount", "Please enter the total bill amount.");
       return;
     }
     let finalStake = customStake;
@@ -52,8 +54,13 @@ export default function CreateRoom() {
       router.replace(`/lobby/${roomId}`);
     } catch (error) {
       setIsCreating(false);
-      Alert.alert("Error", "Could not create room.");
+      showAlert("Error", "Could not create room.");
     }
+  };
+
+  const handleCancel = () => {
+    setIsCreating(false);
+    // You might want to also cancel the matchmaking request in the backend if applicable
   };
 
   return (
@@ -149,6 +156,7 @@ export default function CreateRoom() {
          visible={isCreating} 
          mode={selectedMode} 
          message={selectedMode.startsWith('online') ? "SEARCHING" : "CREATING"}
+         onCancel={handleCancel}
        />
 
     </ScreenWrapper>
@@ -158,7 +166,9 @@ export default function CreateRoom() {
 const styles = StyleSheet.create({
   scrollContent: { 
     padding: 15, 
-    paddingBottom: 30 
+    paddingBottom: 30,
+    flexGrow: 1, // Ensures content can expand
+    justifyContent: 'center', // Centers vertically if content is short
   },
   headerTitle: { 
     fontFamily: 'TitanOne_400Regular', 

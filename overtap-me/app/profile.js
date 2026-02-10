@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Image, KeyboardAvoidingView, Platform, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Image, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonIcon from '../components/CartoonIcon'; 
 import { UserService } from '../services/UserService';
-import PremiumService from '../services/PremiumService'; 
+import PremiumService from '../services/PremiumService';
+import { useAlert } from '../context/AlertContext';
 
 // 🖼️ ICON MAPPING
 const STAT_ICONS = {
@@ -17,6 +18,7 @@ const STAT_ICONS = {
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [profile, setProfile] = useState(null);
   const [newName, setNewName] = useState('');
   const [isEditing, setIsEditing] = useState(false);
@@ -44,7 +46,7 @@ export default function ProfileScreen() {
       setIsEditing(false);
       loadProfile(); 
     } else {
-      Alert.alert("Error", "Name cannot be empty");
+      showAlert("Error", "Name cannot be empty");
     }
   };
 

@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react';
-// import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
+import { AdConfig } from '../services/AdConfig';
+
+let InterstitialAd = null;
+let AdEventType = null;
+
+try {
+  const mobileAds = require('react-native-google-mobile-ads');
+  InterstitialAd = mobileAds.InterstitialAd;
+  AdEventType = mobileAds.AdEventType;
+} catch (error) {
+  console.log('AdMob not available (Expo Go detected)');
+}
 
 export const useInterstitialAd = () => {
-  // 🛑 MOCK VERSION FOR EXPO GO TESTING
-  const showInterstitialAd = () => {
-    console.log("📺 [MOCK AD] Interstitial would show here!");
-  };
+  // If ads are not loaded (e.g. Expo Go), return a dummy function
+  if (!InterstitialAd) {
+    return { showInterstitialAd: () => console.log('AdMob missing: Skipping interstitial') };
+  }
 
-  return { showInterstitialAd };
-
-  /* // 👇 REAL CODE (Uncomment before building)
-  const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : 'ca-app-pub-xxxxxxxx/xxxxxxx';
+  // 👇 REAL CODE
+  const adUnitId = AdConfig.INTERSTITIAL_ID;
 
   const [loaded, setLoaded] = useState(false);
   const [interstitial, setInterstitial] = useState(null);
@@ -41,9 +50,10 @@ export const useInterstitialAd = () => {
   const showInterstitialAd = () => {
     if (loaded && interstitial) {
       interstitial.show();
+    } else {
+      console.log("Ad not loaded yet");
     }
   };
 
   return { showInterstitialAd };
-  */
 };

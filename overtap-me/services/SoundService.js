@@ -35,28 +35,30 @@ class SoundService {
     this.musicEnabled = m !== 'false';
     this.hapticsEnabled = h !== 'false';
 
-    // Start Music immediately if enabled
-    if (this.musicEnabled) {
-      this.playBackgroundMusic();
+    // Start Music immediately if enabled (only if not already playing)
+    if (this.musicEnabled && !this.bgmObject) {
+      this.playBackgroundMusic(SOUND_FILES.bgm);
     }
   }
 
   // 👇 NEW: Handle Background Music
-  async playBackgroundMusic() {
+  async playBackgroundMusic(encodedPath = SOUND_FILES.bgm, positionMillis = 0) {
+    if (!this.musicEnabled) return;
+    // Don't restart if already playing
+    if (this.bgmObject) return;
     try {
-      if (this.bgmObject) return; // Already playing
+      if (this.bgmObject) {
+        await this.bgmObject.stopAsync();
+        await this.bgmObject.unloadAsync();
+      }
 
       const { sound } = await Audio.Sound.createAsync(
-        SOUND_FILES.bgm,
-        { 
-          isLooping: true,  // Loop forever
-          volume: 0.5,      // Keep it lower than SFX (50%)
-          shouldPlay: true 
-        }
+        encodedPath,
+        { shouldPlay: true, isLooping: true, positionMillis: positionMillis, volume: 0.5 }
       );
       this.bgmObject = sound;
     } catch (error) {
-      console.log("Music Error:", error);
+       console.log("Error playing bg music:", error);
     }
   }
 
@@ -109,7 +111,9 @@ class SoundService {
           await sound.unloadAsync();
         }
       });
-    } catch (error) {}
+    } catch (error) {
+      console.warn('SoundService play error:', error);
+    }
   }
 
   vibrate(type = 'light') {

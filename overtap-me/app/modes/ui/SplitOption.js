@@ -1,5 +1,5 @@
 import { Text, TouchableOpacity } from "react-native";
-import { styles } from "../private";
+import { modeStyles as styles } from "./modeStyles";
 
 const SplitOption = ({ id, title, desc, selected, onSelect }) => {
   const isSelected = selected === id;

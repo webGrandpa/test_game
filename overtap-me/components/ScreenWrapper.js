@@ -28,16 +28,24 @@ export default function ScreenWrapper({ children, style }) {
   );
 }
 
+/*
+  🎨 ASSET GUIDANCE:
+  - Backgrounds: assets/images/ (bg_home.jpeg, bg_universal.jpeg, etc.)
+  - Icons: assets/images/ (icon.png, badge_vip.png)
+  - To change seasons: Overwrite these files with new themed images!
+*/
+
 const styles = StyleSheet.create({
   background: {
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#4FACFE',
+    backgroundColor: '#1E90FF', // changed to a darker blue for fallback
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255, 0.05)',
+    // 👇 Darker overlay for better white text contrast
+    backgroundColor: 'rgba(0,0,0, 0.2)', 
   },
   safeArea: {
     flex: 1,
