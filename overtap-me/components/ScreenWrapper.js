@@ -1,11 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, SafeAreaView, Platform, StatusBar, ImageBackground } from 'react-native';
-import BottomBannerAd from './BottomBannerAd'; 
+import BottomBannerAd from './BottomBannerAd';
+import PremiumService from '../services/PremiumService';
 
 export default function ScreenWrapper({ children, style }) {
-  // ☁️ Use your NEW "Clean" background here (bg_universal.png)
-  // If you haven't generated it yet, use a solid color temporarily.
-  const bgSource = require('../assets/images/bg_universal.jpeg'); 
+  const [isPremium, setIsPremium] = useState(true); // default true to avoid flash
+
+  useEffect(() => {
+    PremiumService.isPremium().then(setIsPremium);
+  }, []);
+
+  const bgSource = require('../assets/images/bg_universal.jpeg');
 
   return (
     <ImageBackground source={bgSource} style={styles.background} resizeMode="cover">
@@ -18,8 +23,8 @@ export default function ScreenWrapper({ children, style }) {
             {children}
           </View>
 
-          {/* Ad Banner */}
-          <BottomBannerAd /> 
+          {/* Ad Banner (hidden for premium users) */}
+          {!isPremium && <BottomBannerAd />}
 
         </SafeAreaView>
       </View>

@@ -7,8 +7,6 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import CartoonIcon from '../components/CartoonIcon'; 
 import SoundService from '../services/SoundService';
-import BottomBannerAd from '../components/BottomBannerAd';
-import { useInterstitialAd } from '../hooks/useInterstitialAd';
 import PremiumService from '../services/PremiumService';
 import PremiumModal from '../components/PremiumModal';
 import { useAlert } from '../context/AlertContext';
@@ -24,7 +22,6 @@ export default function Home() {
   // 🕵️‍♂️ CHEAT COUNTER
   const [cheatClicks, setCheatClicks] = useState(0);
 
-  useInterstitialAd();
 
   // 🔄 RELOAD DATA WHENEVER SCREEN IS FOCUSED
   useFocusEffect(
@@ -160,7 +157,6 @@ export default function Home() {
 
       <Text style={styles.footer}>v1.0</Text>
       
-      {!isPremium && <BottomBannerAd />}
 
       <PremiumModal 
         visible={modalVisible} 

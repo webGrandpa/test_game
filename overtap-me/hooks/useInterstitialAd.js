@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AdConfig } from '../services/AdConfig';
+import PremiumService from '../services/PremiumService';
 
 let InterstitialAd = null;
 let AdEventType = null;
@@ -18,7 +19,6 @@ export const useInterstitialAd = () => {
     return { showInterstitialAd: () => console.log('AdMob missing: Skipping interstitial') };
   }
 
-  // 👇 REAL CODE
   const adUnitId = AdConfig.INTERSTITIAL_ID;
 
   const [loaded, setLoaded] = useState(false);
@@ -47,7 +47,11 @@ export const useInterstitialAd = () => {
     };
   }, []);
 
-  const showInterstitialAd = () => {
+  const showInterstitialAd = async () => {
+    // Premium users never see interstitial ads
+    const premium = await PremiumService.isPremium();
+    if (premium) return;
+
     if (loaded && interstitial) {
       interstitial.show();
     } else {
