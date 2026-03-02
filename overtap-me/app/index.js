@@ -7,29 +7,29 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import CartoonIcon from '../components/CartoonIcon'; 
 import SoundService from '../services/SoundService';
-import PremiumService from '../services/PremiumService';
-import PremiumModal from '../components/PremiumModal';
+// [PURCHASES DISABLED - Not available in Georgia]
+// import PremiumService from '../services/PremiumService';
+// import PremiumModal from '../components/PremiumModal';
 import { useAlert } from '../context/AlertContext';
 
 export default function Home() {
   const router = useRouter();
   const { showAlert } = useAlert();
   const floatAnim = useRef(new Animated.Value(0)).current;
-  const [isPremium, setIsPremium] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
+  // [PURCHASES DISABLED]
+  // const [isPremium, setIsPremium] = useState(false);
+  // const [modalVisible, setModalVisible] = useState(false);
+  const isPremium = false;
   const [userName, setUserName] = useState('');
-  
-  // 🕵️‍♂️ CHEAT COUNTER
-  const [cheatClicks, setCheatClicks] = useState(0);
 
 
   // 🔄 RELOAD DATA WHENEVER SCREEN IS FOCUSED
   useFocusEffect(
     useCallback(() => {
       const fetchData = async () => {
-        // 1. Check Premium
-        const status = await PremiumService.isPremium();
-        setIsPremium(status);
+        // [PURCHASES DISABLED]
+        // const status = await PremiumService.isPremium();
+        // setIsPremium(status);
 
         // 2. Check User Name
         let storedName = await AsyncStorage.getItem('userName');
@@ -46,8 +46,9 @@ export default function Home() {
   );
 
   useEffect(() => {
-    // Listener for real-time updates (e.g. if bought elsewhere)
-    PremiumService.addListener(setIsPremium);
+    // [PURCHASES DISABLED]
+    // PremiumService.initIAP();
+    // PremiumService.addListener(setIsPremium);
 
     Animated.loop(
       Animated.sequence([
@@ -56,44 +57,27 @@ export default function Home() {
       ])
     ).start();
 
-    return () => PremiumService.removeListener(setIsPremium);
+    // return () => {
+    //   PremiumService.removeListener(setIsPremium);
+    //   PremiumService.endIAP();
+    // };
   }, []);
 
-  const handleNoAdsPress = () => {
-    if (isPremium) return;
-
-    const newCount = cheatClicks + 1;
-    setCheatClicks(newCount);
-
-    if (newCount >= 10) {
-      PremiumService.buyPremium();
-      SoundService.play('win');
-      Alert.alert("👨‍💻 DEV MODE", "Premium Activated via Cheat!");
-      setCheatClicks(0);
-    } else {
-      setModalVisible(true);
-    }
-  };
-
-  const handleBuyReal = async () => {
-    // 🛡️ CONFIRMATION DIALOG (Custom Alert)
-    showAlert(
-      "Confirm Purchase",
-      "Do you want to buy Premium for $1.99?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Buy", 
-          onPress: async () => {
-            await PremiumService.buyPremium();
-            setModalVisible(false);
-            SoundService.play('win');
-            showAlert("Success", "Welcome to the Club! 👑");
-          } 
-        }
-      ]
-    );
-  };
+  // [PURCHASES DISABLED]
+  // const handleNoAdsPress = () => {
+  //   if (isPremium) return;
+  //   setModalVisible(true);
+  // };
+  //
+  // const handleBuyReal = async () => {
+  //   setModalVisible(false);
+  //   const success = await PremiumService.buyPremium();
+  //   if (success) {
+  //     SoundService.play('win');
+  //   } else {
+  //     showAlert("Error", "Could not start purchase. Please try again.");
+  //   }
+  // };
 
   return (
     <ScreenWrapper variant="home" style={styles.container}>
@@ -107,14 +91,13 @@ export default function Home() {
           onPress={() => router.push('/profile')} 
         />
         
-        {/* 🚫 VIP / NO ADS BUTTON (Image based) */}
+        {/* [PURCHASES DISABLED - VIP badge hidden]
         {!isPremium && (
           <TouchableOpacity 
             style={styles.vipBadgeContainer} 
             activeOpacity={0.8}
             onPress={handleNoAdsPress}
           >
-            {/* ✅ CORRECT WAY: Image inside TouchableOpacity */}
             <Image 
               source={require('../assets/images/badge_vip.png')} 
               style={{ width: 55, height: 55 }} 
@@ -122,6 +105,7 @@ export default function Home() {
             />
           </TouchableOpacity>
         )}
+        */}
 
         {/* 🏆 LEADERBOARD ICON */}
         <TouchableOpacity 
@@ -155,14 +139,16 @@ export default function Home() {
       </View>
 
 
-      <Text style={styles.footer}>v1.0</Text>
+      <Text style={styles.footer}>v1.4</Text>
       
 
+      {/* [PURCHASES DISABLED]
       <PremiumModal 
         visible={modalVisible} 
         onClose={() => setModalVisible(false)}
         onBuy={handleBuyReal}
       />
+      */}
 
     </ScreenWrapper>
   );

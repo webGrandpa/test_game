@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import PremiumService from '../services/PremiumService'; 
+// [PURCHASES DISABLED]
+// import PremiumService from '../services/PremiumService';
 import { AdConfig } from '../services/AdConfig';
 
 let BannerAd = null;

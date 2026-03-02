@@ -1,14 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { View, StyleSheet, SafeAreaView, Platform, StatusBar, ImageBackground } from 'react-native';
 import BottomBannerAd from './BottomBannerAd';
-import PremiumService from '../services/PremiumService';
+// [PURCHASES DISABLED - Not available in Georgia]
+// import PremiumService from '../services/PremiumService';
 
 export default function ScreenWrapper({ children, style }) {
-  const [isPremium, setIsPremium] = useState(true); // default true to avoid flash
-
-  useEffect(() => {
-    PremiumService.isPremium().then(setIsPremium);
-  }, []);
+  // [PURCHASES DISABLED] — ads always show, premium check removed
+  // const [isPremium, setIsPremium] = useState(true);
+  // useEffect(() => {
+  //   PremiumService.isPremium().then(setIsPremium);
+  // }, []);
+  const isPremium = false;
 
   const bgSource = require('../assets/images/bg_universal.jpeg');
 
@@ -18,8 +20,8 @@ export default function ScreenWrapper({ children, style }) {
       <View style={styles.overlay}>
         <SafeAreaView style={styles.safeArea}>
           
-          {/* Main Content */}
-          <View style={[{ flex: 1, width: '100%' }, style]}> 
+          {/* Main Content — extra bottom padding when banner is visible */}
+          <View style={[{ flex: 1, width: '100%', paddingBottom: isPremium ? 0 : 60 }, style]}> 
             {children}
           </View>
 

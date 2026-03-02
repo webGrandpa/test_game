@@ -5,7 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonIcon from '../components/CartoonIcon'; 
 import { UserService } from '../services/UserService';
-import PremiumService from '../services/PremiumService';
+// [PURCHASES DISABLED]
+// import PremiumService from '../services/PremiumService';
 import { useAlert } from '../context/AlertContext';
 
 // 🖼️ ICON MAPPING
@@ -22,17 +23,20 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState(null);
   const [newName, setNewName] = useState('');
   const [isEditing, setIsEditing] = useState(false);
-  const [isPremium, setIsPremium] = useState(false);
+  // [PURCHASES DISABLED]
+  // const [isPremium, setIsPremium] = useState(false);
+  const isPremium = false;
 
   useEffect(() => {
     loadProfile();
-    checkPremium();
+    // [PURCHASES DISABLED]
+    // checkPremium();
   }, []);
 
-  const checkPremium = async () => {
-    const status = await PremiumService.isPremium();
-    setIsPremium(status);
-  };
+  // const checkPremium = async () => {
+  //   const status = await PremiumService.isPremium();
+  //   setIsPremium(status);
+  // };
 
   const loadProfile = async () => {
     const data = await UserService.getProfile(); 

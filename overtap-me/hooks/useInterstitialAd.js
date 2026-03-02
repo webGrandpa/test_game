@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AdConfig } from '../services/AdConfig';
-import PremiumService from '../services/PremiumService';
+// [PURCHASES DISABLED]
+// import PremiumService from '../services/PremiumService';
 
 let InterstitialAd = null;
 let AdEventType = null;
@@ -48,9 +49,9 @@ export const useInterstitialAd = () => {
   }, []);
 
   const showInterstitialAd = async () => {
-    // Premium users never see interstitial ads
-    const premium = await PremiumService.isPremium();
-    if (premium) return;
+    // [PURCHASES DISABLED] — ads always show
+    // const premium = await PremiumService.isPremium();
+    // if (premium) return;
 
     if (loaded && interstitial) {
       interstitial.show();

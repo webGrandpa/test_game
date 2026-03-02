@@ -4,7 +4,7 @@
 
 // Set this to TRUE to force Test Ads even in production builds (e.g. for internal testing)
 // Set this to FALSE to use Real Ads in production builds
-const FORCE_TEST_MODE = true;
+const FORCE_TEST_MODE = false;
 
 const REAL_AD_IDS = {
   BANNER: 'ca-app-pub-1432526590927242/2303939486',

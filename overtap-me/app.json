@@ -2,7 +2,7 @@
   "expo": {
     "name": "Overtap",
     "slug": "overtap-me",
-    "version": "1.1.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     
     "icon": "./assets/images/icon_foreground.png", 
@@ -30,6 +30,7 @@
       }
     },
     "android": {
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon_foreground.png",
         "backgroundColor": "#4FACFE"
