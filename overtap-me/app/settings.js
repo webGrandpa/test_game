@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Switch, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import SoundService from '../services/SoundService';
-import PremiumService from '../services/PremiumService'; 
+// [PURCHASES DISABLED - Not available in Georgia]
+// import PremiumService from '../services/PremiumService';
+import { useAlert } from '../context/AlertContext';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [soundOn, setSoundOn] = useState(true);
   const [musicOn, setMusicOn] = useState(true);
   const [hapticsOn, setHapticsOn] = useState(true);
   
-  // 💰 Premium State
-  const [isPremium, setIsPremium] = useState(false);
+  // [PURCHASES DISABLED]
+  // const [isPremium, setIsPremium] = useState(false);
 
   useEffect(() => {
     // Load Audio State
@@ -21,14 +24,16 @@ export default function SettingsScreen() {
     setMusicOn(SoundService.musicEnabled);
     setHapticsOn(SoundService.hapticsEnabled);
     
-    // Load Premium State
-    checkPremium();
+    // [PURCHASES DISABLED]
+    // PremiumService.initIAP();
+    // checkPremium();
   }, []);
 
-  const checkPremium = async () => {
-    const status = await PremiumService.isPremium();
-    setIsPremium(status);
-  };
+  // [PURCHASES DISABLED]
+  // const checkPremium = async () => {
+  //   const status = await PremiumService.isPremium();
+  //   setIsPremium(status);
+  // };
 
   const toggleSound = async () => {
     const newState = await SoundService.toggleSound();
@@ -45,26 +50,27 @@ export default function SettingsScreen() {
     setHapticsOn(newState);
   };
 
-  // 💰 Mock Buy Function
-  const handleBuyPremium = async () => {
-    Alert.alert(
-      "Remove Ads", 
-      "Would you like to remove ads for $1.99?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Buy (Test)", onPress: async () => {
-            await PremiumService.buyPremium();
-            await checkPremium();
-            Alert.alert("Success!", "Ads have been removed!");
-        }}
-      ]
-    );
-  };
 
-  const handleRestore = async () => {
-    await checkPremium();
-    Alert.alert("Restore", "Purchases restored.");
-  };
+  // const handleBuyPremium = async () => {
+  //   const success = await PremiumService.buyPremium();
+  //   if (!success) {
+  //     showAlert("Error", "Could not start purchase. Please try again.");
+  //   }
+  // };
+
+  // const handleRestore = async () => {
+  //   const restored = await PremiumService.restorePurchases();
+  //   if (restored) {
+  //     await checkPremium();
+  //     showAlert("Restore Successful", "Your Premium purchases have been restored! 👑");
+  //   } else {
+  //     showAlert(
+  //       "No Purchases Found",
+  //       "It looks like you haven't bought Premium yet.",
+  //       [{ text: "Cancel", style: "cancel" }, { text: "Buy Now", onPress: handleBuyPremium }]
+  //     );
+  //   }
+  // };
 
   return (
     <ScreenWrapper style={styles.container}>
@@ -120,7 +126,7 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* 💰 PREMIUM SECTION */}
+        {/* [PURCHASES DISABLED - Premium section hidden]
         <View style={[styles.card, styles.premiumCard]}>
           <View style={styles.row}>
              <Text style={styles.label}>ADS STATUS</Text>
@@ -147,12 +153,16 @@ export default function SettingsScreen() {
              textStyle={{fontSize: 16}}
           />
         </View>
+        */}
 
         <View style={styles.footer}>
-          {/* 👇 REPLACED BIG RED BUTTON WITH SIMPLE TEXT LINK */}
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Text style={styles.backButtonText}>BACK TO MENU</Text>
-          </TouchableOpacity>
+          {/* 👇 REPLACED RED TEXT WITH RED BUTTON */}
+          <CartoonButton
+             title="BACK TO MENU"
+             variant="danger" // Assuming you have a danger or red variant
+             onPress={() => router.back()}
+             style={{ marginTop: 20 }}
+          />
           
           <Text style={styles.version}>v1.1</Text>
         </View>
@@ -177,9 +187,5 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 18, fontWeight: '900' },
 
   footer: { marginTop: 10, alignItems: 'center', gap: 5 },
-  version: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold' },
-
-  // 👇 NEW SIMPLE BUTTON STYLES
-  backButton: { marginTop: 10, padding: 10 },
-  backButtonText: { color: 'rgba(88, 87, 87, 0.7)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', top: -20, }
+  version: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold', marginTop: 10 },
 });

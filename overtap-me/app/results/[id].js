@@ -184,7 +184,7 @@ export default function ResultsScreen() {
   const isOnline = roomData.gameMode.startsWith('online');
   
   // DETERMINE IF WINNER (Index 0) - USE NAME MATCH
-  const isWinner = calculatedPlayers.length > 0 && calculatedPlayers[0].name === currentUserName;
+  const isWinner = calculatedPlayers.length > 0 && calculatedPlayers[0].id === currentUserId;
 
   return (
     <ScreenWrapper style={styles.container} variant={isBillSplit ? 'bill_split' : 'home'}>

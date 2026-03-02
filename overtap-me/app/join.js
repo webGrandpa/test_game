@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Alert, Keyboard, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Keyboard } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
+import { useAlert } from '../context/AlertContext';
 
 export default function JoinRoom() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [roomCode, setRoomCode] = useState('');
 
   const handleJoin = () => {
     Keyboard.dismiss();
 
     if (!roomCode || roomCode.length < 4) {
-      Alert.alert("Invalid Code", "Please enter a 4-digit room code.");
+      showAlert("Invalid Code", "Please enter a 4-digit room code.");
       return;
     }
     const cleanCode = roomCode.toUpperCase().trim();
@@ -36,10 +38,14 @@ export default function JoinRoom() {
       <View style={styles.footer}>
         <CartoonButton title="JOIN GAME" onPress={handleJoin} />
         
-        {/* 👇 BACK BUTTON ADDED */}
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>BACK TO MENU</Text>
-        </TouchableOpacity>
+        {/* 👇 BACK BUTTON REDESIGNED */}
+        <CartoonButton 
+          title="BACK TO MENU" 
+          variant="danger" 
+          onPress={() => router.back()} 
+          style={{ marginTop: 20 }}
+          textStyle={{ fontSize: 14 }}
+        />
       </View>
     </ScreenWrapper>
   );
@@ -66,8 +72,4 @@ const styles = StyleSheet.create({
   },
   
   footer: { width: '100%', maxWidth: 300, alignItems: 'center' },
-
-  // Back Button Styles
-  backButton: { marginTop: 20, padding: 10 },
-  backButtonText: { color: 'rgba(88, 87, 87, 0.8)', fontWeight: 'bold', fontSize: 14, letterSpacing: 1, textDecorationLine: 'underline', }
 });

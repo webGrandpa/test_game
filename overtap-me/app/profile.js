@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Image, KeyboardAvoidingView, Platform, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Image, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonIcon from '../components/CartoonIcon'; 
 import { UserService } from '../services/UserService';
-import PremiumService from '../services/PremiumService'; 
+// [PURCHASES DISABLED]
+// import PremiumService from '../services/PremiumService';
+import { useAlert } from '../context/AlertContext';
 
 // 🖼️ ICON MAPPING
 const STAT_ICONS = {
@@ -17,20 +19,24 @@ const STAT_ICONS = {
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const [profile, setProfile] = useState(null);
   const [newName, setNewName] = useState('');
   const [isEditing, setIsEditing] = useState(false);
-  const [isPremium, setIsPremium] = useState(false);
+  // [PURCHASES DISABLED]
+  // const [isPremium, setIsPremium] = useState(false);
+  const isPremium = false;
 
   useEffect(() => {
     loadProfile();
-    checkPremium();
+    // [PURCHASES DISABLED]
+    // checkPremium();
   }, []);
 
-  const checkPremium = async () => {
-    const status = await PremiumService.isPremium();
-    setIsPremium(status);
-  };
+  // const checkPremium = async () => {
+  //   const status = await PremiumService.isPremium();
+  //   setIsPremium(status);
+  // };
 
   const loadProfile = async () => {
     const data = await UserService.getProfile(); 
@@ -44,7 +50,7 @@ export default function ProfileScreen() {
       setIsEditing(false);
       loadProfile(); 
     } else {
-      Alert.alert("Error", "Name cannot be empty");
+      showAlert("Error", "Name cannot be empty");
     }
   };
 

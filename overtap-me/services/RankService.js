@@ -92,9 +92,19 @@ const RankService = {
 
       const leaderboard = [];
       snapshot.forEach((child) => {
+          const val = child.val();
+          let displayName = val.name;
+          
+          // 🏷️ Default Name Logic
+          if (!displayName) {
+             const shortId = child.key.substring(0, 6).toUpperCase();
+             displayName = `Player #${shortId}`;
+          }
+
           leaderboard.push({
               id: child.key,
-              ...child.val()
+              ...val,
+              name: displayName
           });
       });
 

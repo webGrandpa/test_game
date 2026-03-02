@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
   Image,
   ScrollView,
 } from "react-native";
@@ -14,6 +13,7 @@ import ScreenWrapper from "../../components/ScreenWrapper";
 import CartoonButton from "../../components/CartoonButton";
 import MatchmakingService from "../../services/MatchmakingService";
 import ModeLoader from "../../components/ModeLoader";
+import { useAlert } from "../../context/AlertContext";
 import ModeCard from "./ui/ModeCard";
 
 const MODE_ICONS = {
@@ -24,6 +24,7 @@ const MODE_ICONS = {
 export default function OnlineModeScreen() {
   const router = useRouter();
   const [selectedMode, setSelectedMode] = useState("online_duel");
+  const { showAlert } = useAlert();
   const [isCreating, setIsCreating] = useState(false);
 
   const handleMatchmaking = async () => {
@@ -39,7 +40,7 @@ export default function OnlineModeScreen() {
       router.replace(`/lobby/${roomId}`);
     } catch (error) {
       setIsCreating(false);
-      Alert.alert("Error", "Could not find a match. Try again.");
+      showAlert("Error", "Could not find a match. Try again.");
     }
   };
 
@@ -148,51 +149,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   grid: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
-  card: {
-    flex: 1,
-    backgroundColor: "white",
-    borderRadius: 20,
-    padding: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 140,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  cardSelected: {
-    backgroundColor: "white",
-    transform: [{ scale: 1.05 }],
-    borderWidth: 4,
-    borderColor: "#007AFF",
-  },
-  cardIcon: { width: 120, height: 120, marginTop: -25, marginBottom: -25 },
-  cardTextContainer: { alignItems: "center", marginTop: 10 },
-  cardTitle: {
-    fontFamily: "TitanOne_400Regular",
-    fontSize: 14,
-    color: "#444",
-    textAlign: "center",
-  },
-  textSelected: { color: "#007AFF" },
-  cardSubtitle: {
-    fontSize: 11,
-    color: "#888",
-    fontWeight: "600",
-    textAlign: "center",
-    marginTop: 2,
-  },
-  checkRing: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "#007AFF",
-  },
   infoBox: {
     backgroundColor: "rgba(0,0,0,0.2)",
     padding: 15,

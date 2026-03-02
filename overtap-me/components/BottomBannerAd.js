@@ -1,23 +1,27 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import PremiumService from '../services/PremiumService'; 
+// [PURCHASES DISABLED]
+// import PremiumService from '../services/PremiumService';
+import { AdConfig } from '../services/AdConfig';
 
-// 🛑 COMMENT OUT REAL ADS FOR TESTING IN EXPO GO
-// import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
+let BannerAd = null;
+let BannerAdSize = null;
+
+try {
+  const mobileAds = require('react-native-google-mobile-ads');
+  BannerAd = mobileAds.BannerAd;
+  BannerAdSize = mobileAds.BannerAdSize;
+} catch (error) {
+  console.log('AdMob not available (Expo Go detected)');
+}
 
 export default function BottomBannerAd() {
-  // Mock logic: If you want to test hiding ads when premium, we can keep that check
-  // But for now, let's just render a placeholder or null
-  
-  return (
-    <View style={styles.bannerContainer}>
-       {/* Placeholder so you can see where the ad will be */}
-       <Text style={styles.text}>[BANNER AD HERE]</Text>
-    </View>
-  );
+  if (!BannerAd) {
+    return null; 
+  }
 
-  /* // 👇 REAL CODE (Uncomment this before running 'eas build')
-  const adUnitId = __DEV__ ? TestIds.BANNER : 'ca-app-pub-xxxxxxxx/xxxxxxx';
+  // 👇 REAL CODE
+  const adUnitId = AdConfig.BANNER_ID;
   return (
     <View style={styles.bannerContainer}>
       <BannerAd
@@ -27,7 +31,6 @@ export default function BottomBannerAd() {
       />
     </View>
   );
-  */
 }
 
 const styles = StyleSheet.create({
@@ -38,7 +41,7 @@ const styles = StyleSheet.create({
     height: 50, // Standard ad height
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#000', // Black background to simulate ad
+    backgroundColor: 'transparent', 
   },
   text: {
     color: '#555',

@@ -1,49 +1,54 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, TouchableOpacity, Alert, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, Animated, TouchableOpacity, Image, Platform } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import CartoonIcon from '../components/CartoonIcon'; 
 import SoundService from '../services/SoundService';
-import BottomBannerAd from '../components/BottomBannerAd';
-import { useInterstitialAd } from '../hooks/useInterstitialAd';
-import PremiumService from '../services/PremiumService';
-import PremiumModal from '../components/PremiumModal';
+// [PURCHASES DISABLED - Not available in Georgia]
+// import PremiumService from '../services/PremiumService';
+// import PremiumModal from '../components/PremiumModal';
+import { useAlert } from '../context/AlertContext';
 
 export default function Home() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const floatAnim = useRef(new Animated.Value(0)).current;
-  const [isPremium, setIsPremium] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
+  // [PURCHASES DISABLED]
+  // const [isPremium, setIsPremium] = useState(false);
+  // const [modalVisible, setModalVisible] = useState(false);
+  const isPremium = false;
   const [userName, setUserName] = useState('');
-  
-  // 🕵️‍♂️ CHEAT COUNTER
-  const [cheatClicks, setCheatClicks] = useState(0);
 
-  useInterstitialAd();
+
+  // 🔄 RELOAD DATA WHENEVER SCREEN IS FOCUSED
+  useFocusEffect(
+    useCallback(() => {
+      const fetchData = async () => {
+        // [PURCHASES DISABLED]
+        // const status = await PremiumService.isPremium();
+        // setIsPremium(status);
+
+        // 2. Check User Name
+        let storedName = await AsyncStorage.getItem('userName');
+        if (!storedName) {
+            storedName = `Player${Math.floor(Math.random() * 1000)}`;
+            await AsyncStorage.setItem('userName', storedName);
+        }
+        setUserName(storedName);
+      };
+
+      fetchData();
+      SoundService.init(); 
+    }, [])
+  );
 
   useEffect(() => {
-    SoundService.init(); 
-    // PremiumService.resetPremium();
-    
-    const checkPremium = async () => {
-      const status = await PremiumService.isPremium();
-      setIsPremium(status);
-    };
-    checkPremium();
-    PremiumService.addListener(setIsPremium);
-
-    const checkUser = async () => {
-      let storedName = await AsyncStorage.getItem('userName');
-      if (!storedName) {
-        storedName = `Player${Math.floor(Math.random() * 1000)}`;
-        await AsyncStorage.setItem('userName', storedName);
-      }
-      setUserName(storedName);
-    };
-    checkUser();
+    // [PURCHASES DISABLED]
+    // PremiumService.initIAP();
+    // PremiumService.addListener(setIsPremium);
 
     Animated.loop(
       Animated.sequence([
@@ -52,36 +57,32 @@ export default function Home() {
       ])
     ).start();
 
-    return () => PremiumService.removeListener(setIsPremium);
+    // return () => {
+    //   PremiumService.removeListener(setIsPremium);
+    //   PremiumService.endIAP();
+    // };
   }, []);
 
-  const handleNoAdsPress = () => {
-    if (isPremium) return;
-
-    const newCount = cheatClicks + 1;
-    setCheatClicks(newCount);
-
-    if (newCount >= 10) {
-      PremiumService.buyPremium();
-      SoundService.play('win');
-      Alert.alert("👨‍💻 DEV MODE", "Premium Activated via Cheat!");
-      setCheatClicks(0);
-    } else {
-      setModalVisible(true);
-    }
-  };
-
-  const handleBuyReal = async () => {
-    await PremiumService.buyPremium();
-    setModalVisible(false);
-    SoundService.play('win');
-    Alert.alert("Success", "Welcome to the Club! 👑");
-  };
+  // [PURCHASES DISABLED]
+  // const handleNoAdsPress = () => {
+  //   if (isPremium) return;
+  //   setModalVisible(true);
+  // };
+  //
+  // const handleBuyReal = async () => {
+  //   setModalVisible(false);
+  //   const success = await PremiumService.buyPremium();
+  //   if (success) {
+  //     SoundService.play('win');
+  //   } else {
+  //     showAlert("Error", "Could not start purchase. Please try again.");
+  //   }
+  // };
 
   return (
     <ScreenWrapper variant="home" style={styles.container}>
       
-      {/* 👤 PROFILE & VIP BUTTON */}
+      {/* 2. PROFILE SECTION (Top Left) */}
       <View style={styles.leftContainer}>
         <CartoonIcon 
           text={userName ? userName.charAt(0) : '?'} 
@@ -90,14 +91,13 @@ export default function Home() {
           onPress={() => router.push('/profile')} 
         />
         
-        {/* 🚫 VIP / NO ADS BUTTON (Image based) */}
+        {/* [PURCHASES DISABLED - VIP badge hidden]
         {!isPremium && (
           <TouchableOpacity 
             style={styles.vipBadgeContainer} 
             activeOpacity={0.8}
             onPress={handleNoAdsPress}
           >
-            {/* ✅ CORRECT WAY: Image inside TouchableOpacity */}
             <Image 
               source={require('../assets/images/badge_vip.png')} 
               style={{ width: 55, height: 55 }} 
@@ -105,6 +105,7 @@ export default function Home() {
             />
           </TouchableOpacity>
         )}
+        */}
 
         {/* 🏆 LEADERBOARD ICON */}
         <TouchableOpacity 
@@ -138,15 +139,16 @@ export default function Home() {
       </View>
 
 
-      <Text style={styles.footer}>v1.0</Text>
+      <Text style={styles.footer}>v1.4</Text>
       
-      {!isPremium && <BottomBannerAd />}
 
+      {/* [PURCHASES DISABLED]
       <PremiumModal 
         visible={modalVisible} 
         onClose={() => setModalVisible(false)}
         onBuy={handleBuyReal}
       />
+      */}
 
     </ScreenWrapper>
   );
@@ -155,18 +157,19 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
   
-  leftContainer: { position: 'absolute', top: 30, left: 10, zIndex: 10, alignItems: 'center' },
+  // 📱 FIXED LAYOUT: Use percentage top or SafeArea considerations
+  leftContainer: { 
+    position: 'absolute', 
+    top: Platform.OS === 'ios' ? 60 : 40, 
+    left: 20, 
+    zIndex: 10, 
+    alignItems: 'center' 
+  },
   
-vipBadgeContainer: {
-    marginTop: 30, 
+  vipBadgeContainer: {
+    marginTop: 20,
     shadowColor: '#000', shadowOffset: {width:0, height:4}, shadowOpacity:0, elevation: 5
   },
-  
-  tempVipBadge: {
-    backgroundColor: '#FF3B30', width: 50, height: 50, borderRadius: 25,
-    justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#FFD700'
-  },
-  vipText: { color: 'white', fontWeight: '900', fontSize: 14 },
 
   header: { marginBottom: 30, alignItems: 'center' },
   titleTop: { fontFamily: 'TitanOne_400Regular', fontSize: 55, color: '#FFFFFF', textShadowColor: '#000', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0, marginBottom: -15, zIndex: 2, letterSpacing: 2 },

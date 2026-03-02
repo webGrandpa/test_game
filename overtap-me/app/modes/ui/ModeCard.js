@@ -1,5 +1,5 @@
 import { Text, TouchableOpacity, View, Image } from "react-native";
-import { styles } from "../private";
+import { modeStyles as styles } from "./modeStyles";
 
 const ModeCard = ({ mode, title, icon, subtitle, selectedMode, onSelect }) => {
   const isSelected = selectedMode === mode;

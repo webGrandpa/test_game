@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Modal, ActivityIndicator, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Image, Modal, ActivityIndicator, Dimensions, TouchableOpacity } from 'react-native';
 
 const { width } = Dimensions.get('window');
 
@@ -21,7 +21,7 @@ const LOADER_IMAGES = {
   default:       require('../assets/images/bg_home.jpeg')
 };
 
-export default function ModeLoader({ visible, mode, message = "LOADING" }) {
+export default function ModeLoader({ visible, mode, message = "LOADING", onCancel }) {
   const [dots, setDots] = useState('');
 
   // 🔄 Dynamic Dots Animation
@@ -54,7 +54,14 @@ export default function ModeLoader({ visible, mode, message = "LOADING" }) {
             <Text style={styles.loadingText}>
               {message}{dots}
             </Text>
-            <ActivityIndicator size="small" color="#FFD700" style={{marginTop: 10}} />
+            <ActivityIndicator size="large" color="#FFD700" style={{marginTop: 15}} />
+            
+            {/* ❌ CANCEL BUTTON */}
+            {onCancel && (
+              <TouchableOpacity onPress={onCancel} style={styles.cancelButton}>
+                <Text style={styles.cancelText}>CANCEL</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -66,7 +73,7 @@ export default function ModeLoader({ visible, mode, message = "LOADING" }) {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)', // Darken the rest of the screen
+    backgroundColor: 'rgba(0,0,0,0.85)', // Darker background
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -88,19 +95,35 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     width: '100%',
-    height: '25%', // Bottom quarter of the card
-    backgroundColor: 'rgba(0,0,0,0.7)', // Semi-transparent black
+    height: '35%', // Increased height for better readability
+    backgroundColor: 'rgba(0,0,0,0.85)', // Darker overlay
     justifyContent: 'center',
     alignItems: 'center',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.2)',
+    paddingBottom: 20
   },
   loadingText: {
     fontFamily: 'TitanOne_400Regular',
-    fontSize: 28,
+    fontSize: 32, // Larger text
     color: 'white',
     letterSpacing: 2,
     textAlign: 'center',
     textShadowColor: 'black', textShadowOffset: {width: 2, height: 2}, textShadowRadius: 0
   },
+  cancelButton: {
+    marginTop: 20,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)'
+  },
+  cancelText: {
+    color: '#FF6B6B',
+    fontWeight: 'bold',
+    fontSize: 14,
+    letterSpacing: 1
+  }
 });
