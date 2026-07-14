@@ -4,9 +4,7 @@
     "slug": "overtap-me",
     "version": "1.7.0",
     "orientation": "portrait",
-    
-    "icon": "./assets/images/icon_foreground.png", 
-    
+    "icon": "./assets/images/icon_foreground.png",
     "scheme": "overtapme",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -64,7 +62,8 @@
             "enableShrinkResourcesInReleaseBuilds": true
           }
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
