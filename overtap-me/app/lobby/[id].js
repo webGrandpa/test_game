@@ -16,8 +16,9 @@ export default function LobbyScreen() {
   const { showAlert } = useAlert();
   const [roomData, setRoomData] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
-  
-  const hasJoinedGame = useRef(false); 
+  const [myPlayerId, setMyPlayerId] = useState(null); // 🆔 ჩემი player id ოთახში (სახელით შედარება კოლიზიებს იწვევდა)
+
+  const hasJoinedGame = useRef(false);
   const isSuccessfullyJoined = useRef(false);
   const autoStartTimerRef = useRef(null); // ⏱️ Ref for delay
 
@@ -30,26 +31,30 @@ export default function LobbyScreen() {
       try {
         const name = await AsyncStorage.getItem('userName') || 'Unknown';
         setCurrentUser(name);
-        
-        // 1. Fetch Rank
-        const userId = await UserService.getUserId();
-        const rank = await RankService.getRank(userId);
 
-        // 2. Join Room (Pass Rank)
-        const newPlayerId = await RoomService.joinRoom(id, name, { wins: 0, gamesPlayed: 0 }, rank);
+        // 1. Fetch Rank + Local Stats (პარალელურად — ერთმანეთზე არ არიან დამოკიდებული)
+        const userId = await UserService.getUserId();
+        const [rank, stats] = await Promise.all([
+          RankService.getRank(userId),
+          UserService.getLocalStats(), // 📊 რეალური wins/gamesPlayed (0%-ის მაგივრად)
+        ]);
+
+        // 2. Join Room (Pass Rank + Stats + deviceId)
+        const newPlayerId = await RoomService.joinRoom(id, name, stats, rank, userId);
         isSuccessfullyJoined.current = true;
+        setMyPlayerId(newPlayerId);
         await AsyncStorage.setItem('currentUserId', newPlayerId);
 
         // 3. Listen to updates
         unsubscribe = RoomService.listenToRoom(id, (data) => {
-          if (hasJoinedGame.current) return; 
+          if (hasJoinedGame.current) return;
 
           if (data) {
             setRoomData(data);
 
             // 🤖 AUTO-START LOGIC (For Online Modes Only)
             const playerCount = data.players ? data.players.length : 0;
-            const amIHost = data.players && data.players[0].name === name;
+            const amIHost = data.players && data.players.length > 0 && data.players[0].id === newPlayerId;
             const isOnline = data.gameMode?.startsWith('online');
 
             // Define thresholds
@@ -124,8 +129,8 @@ export default function LobbyScreen() {
     </ScreenWrapper>
   );
 
-  // 🧠 DERIVED STATE
-  const isHost = roomData.players && roomData.players.length > 0 && roomData.players[0].name === currentUser;
+  // 🧠 DERIVED STATE — id-ით და არა სახელით (ერთნაირი სახელები host-ს ვერ არევენ)
+  const isHost = roomData.players && roomData.players.length > 0 && roomData.players[0].id === myPlayerId;
   const isOnline = roomData.gameMode?.startsWith('online');
   const playerCount = roomData.players.length;
   const maxPlayers = roomData.gameMode === 'online_royale' ? 5 : 2;
@@ -168,7 +173,7 @@ export default function LobbyScreen() {
         contentContainerStyle={styles.list}
         renderItem={({ item, index }) => {
           const winRate = getWinRate(item.wins || 0, item.gamesPlayed || 0);
-          const isMe = item.name === currentUser;
+          const isMe = item.id === myPlayerId;
           const playerRank = item.rank !== undefined ? item.rank : "---";
 
           return (

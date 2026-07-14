@@ -1,0 +1,68 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      ".read": true,
+      ".indexOn": ["createdAt"],
+      "$roomId": {
+        ".write": true,
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'waiting' || newData.val() === 'playing' || newData.val() === 'finished')"
+        },
+        "gameMode": {
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        },
+        "customStake": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "players": {
+          "$playerId": {
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"
+            },
+            "score": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500"
+            },
+            "rank": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+            },
+            "wins": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "gamesPlayed": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "reaction": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "finished": {
+              ".validate": "newData.isBoolean()"
+            }
+          }
+        }
+      }
+    },
+
+    "users": {
+      ".read": true,
+      ".indexOn": ["rank"],
+      "$userId": {
+        ".write": true,
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        },
+        "rank": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        }
+      }
+    }
+  }
+}

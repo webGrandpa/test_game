@@ -164,7 +164,7 @@ export default function SettingsScreen() {
              style={{ marginTop: 20 }}
           />
           
-          <Text style={styles.version}>v1.1</Text>
+          <Text style={styles.version}>v1.7</Text>
         </View>
       </ScrollView>
     </ScreenWrapper>

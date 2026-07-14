@@ -8,7 +8,6 @@ import RoomService from '../../services/RoomService';
 import SoundService from '../../services/SoundService';
 import { useInterstitialAd } from '../../hooks/useInterstitialAd';
 import { UserService } from '../../services/UserService';
-import CartoonIcon from '../../components/CartoonIcon';
 import { useAlert } from '../../context/AlertContext';
 
 // 🧩 COMPONENTS
@@ -22,10 +21,9 @@ export default function GameScreen() {
 
   const [countdown, setCountdown] = useState(3);
   const [isCountingDown, setIsCountingDown] = useState(true);
-  const [timeLeft, setTimeLeft] = useState(10); 
+  const [timeLeft, setTimeLeft] = useState(10);
   const [myScore, setMyScore] = useState(0);
   const [playerId, setPlayerId] = useState(null);
-  const [isGameActive, setIsGameActive] = useState(false);
   const [incomingReactionKey, setIncomingReactionKey] = useState(null); 
   const [isMuted, setIsMuted] = useState(!SoundService.soundEnabled);
   
@@ -33,13 +31,25 @@ export default function GameScreen() {
 
   // 🛡️ Refs for timer safety and Data tracking
   const timerRef = useRef(null);
-  const gameModeRef = useRef(null); 
+  const gameModeRef = useRef(null);
+  const flushTimerRef = useRef(null);
+  // ⚠️ endGame თაიმერის render-0 closure-იდან იძახება — state იქ გაყინული (players=[], myScore=0)
+  // დარჩებოდა, ამიტომ რეალურ მნიშვნელობებს ref-ებში ვინახავთ:
+  const myScoreRef = useRef(0);
+  const playersRef = useRef([]);
+  const playerIdRef = useRef(null);
+  const isGameActiveRef = useRef(false);
+  const hasEndedRef = useRef(false);
+  const pendingTapsRef = useRef(0);    // ჯერ გაუგზავნელი tap-ები (batch sync)
+  const lastReactionsRef = useRef({}); // ბოლოს ნანახი რეაქცია თითო მოთამაშეზე
+  const isMountedRef = useRef(true);
 
   const REACTION_CONFIG = useMemo(() => ({
     snail: { text: "Too Slow!", image: require('../../assets/images/reactions/snail_reaction.png') },
     laugh: { text: "Ha Ha Ha!", image: require('../../assets/images/reactions/laugh_reaction.png') }
   }), []);
 
+  // 🚨 ეფექტი 1: ეშვება მხოლოდ ერთხელ (თაიმერის და ლოკალური ინიციალიზაციისთვის)
   useEffect(() => {
     SoundService.init();
     setIsMuted(!SoundService.soundEnabled);
@@ -51,60 +61,60 @@ export default function GameScreen() {
         router.replace('/');
         return;
       }
+      playerIdRef.current = storedId;
       setPlayerId(storedId);
       runCountdownSequence();
     };
     initGame();
 
-    // LISTEN TO ROOM
-    const unsubscribe = RoomService.listenToRoom(id, (data) => {
-        if (!playerId) return; 
+    // 🔙 BACK BUTTON HANDLER
+    const backAction = () => {
+      showAlert("Exit Game?", "You will lose your progress!", [
+        { text: "Cancel", style: "cancel" },
+        { text: "YES, EXIT", onPress: () => { router.replace('/'); } }
+      ]);
+      return true;
+    };
+    const backHandler = BackHandler.addEventListener("hardwareBackPress", backAction);
 
-        // 1. Capture Game Mode
+    return () => {
+      isMountedRef.current = false;
+      backHandler.remove();
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (flushTimerRef.current) clearInterval(flushTimerRef.current);
+    };
+  }, []); // <--- 🛑 ცარიელი მასივი! ეს გვიცავს ორმაგი თაიმერისგან!
+
+  // 🚨 ეფექტი 2: ოთახის მოსმენა იწყება მხოლოდ მას მერე, რაც playerId გაირკვევა
+  useEffect(() => {
+    if (!playerId) return;
+
+    const unsubscribe = RoomService.listenToRoom(id, (data) => {
         if (data && data.gameMode) {
             gameModeRef.current = data.gameMode;
         }
-
-        // 2. Capture Players (For VS Screen)
         if (data && data.players) {
-            setPlayers(data.players); 
-            
-            // Check Reactions
+            playersRef.current = data.players;
+            // 🚀 აქტიური თამაშისას state-ს არ ვაახლებთ — მოწინააღმდეგის ქულა ეკრანზე ისედაც არ ჩანს,
+            // ეს კი ყოველი remote tap-ის snapshot-ზე მთელი ეკრანის re-render-ს გვაშორებს
+            if (!isGameActiveRef.current) {
+                setPlayers(data.players);
+            }
+            // Check Reactions — მხოლოდ ახალ რეაქციაზე, რომ score-ის ყოველი განახლება არ სპამობდეს
             data.players.forEach(p => {
-                if (p.reaction && p.id !== playerId) {
-                    setIncomingReactionKey(p.reaction); 
+                if (p.id !== playerId) {
+                    const prev = lastReactionsRef.current[p.id] || '';
+                    if (p.reaction && p.reaction !== prev) {
+                        setIncomingReactionKey(p.reaction);
+                    }
+                    lastReactionsRef.current[p.id] = p.reaction || '';
                 }
             });
         }
     });
 
-    // 🔙 BACK BUTTON HANDLER
-    const backAction = () => {
-      showAlert("Exit Game?", "You will lose your progress!", [
-        {
-          text: "Cancel",
-          style: "cancel"
-        },
-        { 
-          text: "YES, EXIT", 
-          onPress: () => {
-             router.replace('/'); 
-          } 
-        }
-      ]);
-      return true; // Prevent default behavior
-    };
-    const backHandler = BackHandler.addEventListener(
-      "hardwareBackPress",
-      backAction
-    );
-
-    return () => {
-      unsubscribe();
-      backHandler.remove();
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [playerId]); 
+    return () => unsubscribe();
+  }, [playerId, id]);
 
   // Clear emoji automatically
   useEffect(() => {
@@ -116,91 +126,125 @@ export default function GameScreen() {
     }
   }, [incomingReactionKey]);
 
+  // 🛑 side effect-ები setState updater-ის გარეთაა — updater-ები pure უნდა იყოს
+  // (StrictMode-ში ორჯერ ეშვება და ხმები/endGame გაორმაგდებოდა)
   const runCountdownSequence = () => {
-    // Standard Countdown
     if (timerRef.current) clearInterval(timerRef.current);
+    let current = 3;
+    setCountdown(current);
     timerRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev > 1) {
-             SoundService.play('tick');
-        }
-        if (prev === 1) {
-          clearInterval(timerRef.current);
-          setIsCountingDown(false);
-          setIsGameActive(true);
-          startGameTimer();
-          SoundService.play('go'); 
-          SoundService.vibrate('medium'); 
-          return "GO!";
-        }
-        return prev - 1;
-      });
-    }, 1200); // Slightly slower for dramatic effect
+      if (current > 1) {
+        SoundService.play('tick');
+        current -= 1;
+        setCountdown(current);
+      } else {
+        clearInterval(timerRef.current);
+        setCountdown("GO!");
+        setIsCountingDown(false);
+        isGameActiveRef.current = true;
+        SoundService.play('go');
+        SoundService.vibrate('medium');
+        startGameTimer();
+      }
+    }, 1200);
   };
 
   const startGameTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current);
+    // ⏱️ ქულების batch-გაგზავნა ყოველ 500ms-ში — RTDB ტრანზაქცია ყოველ ცალკეულ tap-ზე
+    // (წამში 5-10-ჯერ) ქსელსაც ტვირთავდა და მთელ ეკრანსაც არენდერებდა
+    if (flushTimerRef.current) clearInterval(flushTimerRef.current);
+    flushTimerRef.current = setInterval(flushPendingTaps, 500);
+
+    let remaining = 10;
+    setTimeLeft(remaining);
     timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        // 🛑 SYNC FIX: Allow user to see "0" for a second before ending
-        if (prev === 0) {
-           clearInterval(timerRef.current);
-           endGame();
-           return 0;
-        }
-        return prev - 1;
-      });
+      remaining -= 1;
+      setTimeLeft(Math.max(remaining, 0));
+      if (remaining <= 0) {
+        clearInterval(timerRef.current);
+        endGame();
+      }
     }, 1000);
   };
 
-  const endGame = async () => {
-    setIsGameActive(false);
+  const flushPendingTaps = async () => {
+    const unsent = pendingTapsRef.current;
+    if (unsent > 0 && playerIdRef.current) {
+      pendingTapsRef.current = 0;
+      try {
+        await RoomService.incrementScoreBy(id, playerIdRef.current, unsent);
+      } catch (error) {
+        // ჩავარდნისას ვაბრუნებთ, რომ ქულა არ დაიკარგოს — შემდეგი ცდა თავიდან გააგზავნის
+        pendingTapsRef.current += unsent;
+      }
+    }
+  };
 
-    // 🏆 CALCULATE WINNER FOR AUDIO & STATS
-    let isWinner = false;
-    const opponentScores = players.filter(p => p.id !== playerId).map(p => p.score || 0);
-    
-    if (opponentScores.length === 0) {
-        // Single Player Mode
-        isWinner = true; // Always win against yourself? Or add threshold logic.
-    } else {
-        const maxOpponentScore = Math.max(...opponentScores);
-        if (myScore > maxOpponentScore) isWinner = true;
+  const endGame = async () => {
+    if (hasEndedRef.current) return; // 🛡️ ორმაგი გამოძახების დაცვა
+    hasEndedRef.current = true;
+    isGameActiveRef.current = false;
+    if (flushTimerRef.current) clearInterval(flushTimerRef.current);
+
+    // 1️⃣ საბოლოო ქულის სრულად ატვირთვა (ერთი ხელახალი ცდით) + "დავამთავრე" ნიშანი —
+    //    results ეკრანი rank-ს მხოლოდ მაშინ ითვლის, როცა ყველა დაასრულებს
+    const finalScore = myScoreRef.current;
+    await flushPendingTaps();
+    if (pendingTapsRef.current > 0) await flushPendingTaps();
+    try {
+      await RoomService.markPlayerFinished(id, playerIdRef.current);
+    } catch (error) {
+      console.warn('markPlayerFinished failed:', error);
     }
 
-    // 🔊 IMMEDIATE END GAME SOUND
+    // 2️⃣ შედეგი ref-ებიდან — state აქ stale closure-ში players=[] და myScore=0 იქნებოდა,
+    //    რის გამოც ყველა თამაში "მოგებულად" ითვლებოდა და სტატისტიკაში 0 ქულა იწერებოდა
+    const opponentScores = playersRef.current
+      .filter(p => p.id !== playerIdRef.current)
+      .map(p => p.score || 0);
+
+    let isWinner = false;
+    if (opponentScores.length === 0) {
+        isWinner = true;
+    } else {
+        isWinner = finalScore > Math.max(...opponentScores);
+    }
+
     if (isWinner) {
         SoundService.play('win');
     } else {
         SoundService.play('lose');
     }
 
-    await UserService.updateStats(myScore, isWinner, gameModeRef.current);
-    showInterstitialAd();
-    
-    setTimeout(() => {
-      router.replace(`/results/${id}`);
-    }, 1000);
+    await UserService.updateStats(finalScore, isWinner, gameModeRef.current);
+
+    // 3️⃣ ნავიგაცია რეკლამის დახურვისას (ან მაშინვე, თუ რეკლამა არ არის) —
+    //    ძველი ფიქსირებული setTimeout რეკლამას ეკრანს აცლიდა და unmount-ის მერეც ისროდა
+    showInterstitialAd(() => {
+      if (isMountedRef.current) {
+        router.replace(`/results/${id}`);
+      }
+    });
   };
 
   const handleTap = () => {
-    if (!isGameActive || !playerId) return;
-    setMyScore(prev => prev + 1);
-    RoomService.incrementScore(id, playerId);
+    if (!isGameActiveRef.current || !playerIdRef.current) return;
+    myScoreRef.current += 1;
+    setMyScore(myScoreRef.current);
+    pendingTapsRef.current += 1; // flushPendingTaps გააგზავნის batch-ად
     SoundService.play('tap');
     SoundService.vibrate('light');
   };
 
   const sendEmoji = (reactionKey) => {
-    if (!isGameActive) return;
+    if (!isGameActiveRef.current) return;
     RoomService.sendReaction(id, playerId, reactionKey);
-    SoundService.vibrate('light'); 
+    SoundService.vibrate('light');
   };
 
   const toggleMute = async () => {
      const newState = await SoundService.toggleSound();
-     // If you have separate music toggle, you might want to toggle that too or call both
-     // await SoundService.toggleMusic(); 
      setIsMuted(!newState);
   };
 
@@ -209,24 +253,13 @@ export default function GameScreen() {
 
   return (
     <ScreenWrapper style={styles.container}>
-      
-      {/* 1. VS SCREEN (During Countdown) */}
       {isCountingDown ? (
-          <VSScreen 
-            players={players} 
-            playerId={playerId} 
-            countdown={countdown} 
-          />
+          <VSScreen players={players} playerId={playerId} countdown={countdown} />
       ) : (
-          /* 2. GAME AREA (After Countdown) */
           <>
             <View style={styles.header}>
                 <TouchableOpacity onPress={toggleMute} style={styles.muteButton}>
-                    <Ionicons 
-                      name={isMuted ? "volume-mute" : "volume-high"} 
-                      size={24} 
-                      color="white" 
-                    />
+                    <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={24} color="white" />
                 </TouchableOpacity>
 
                 <Text style={styles.timerLabel}>TIME LEFT</Text>
@@ -236,15 +269,16 @@ export default function GameScreen() {
             </View>
 
             <View style={styles.gameArea}>
-                {currentReactionData && (
-                    <View style={styles.messageBubble}>
-                        <Image source={currentReactionData.image} style={styles.bubbleImage} resizeMode="contain" />
-                        <Text style={styles.messageText}>{currentReactionData.text}</Text>
-                        <View style={styles.bubbleArrow} />
-                    </View>
-                )}
-
                 <View style={styles.tapContainer}>
+                    {/* 🚨 ემოჯის ბუშტი გადატანილია აქ, ღილაკის თავზე */}
+                    {currentReactionData && (
+                        <View style={styles.messageBubble}>
+                            <Image source={currentReactionData.image} style={styles.bubbleImage} resizeMode="contain" />
+                            <Text style={styles.messageText}>{currentReactionData.text}</Text>
+                            <View style={styles.bubbleArrow} />
+                        </View>
+                    )}
+
                     <TouchableOpacity activeOpacity={0.8} onPress={handleTap} style={styles.tapButton}>
                         <View style={styles.tapButtonInner}>
                             <Text style={styles.tapText}>TAP!</Text>
@@ -257,7 +291,6 @@ export default function GameScreen() {
                 <Text style={styles.scoreLabel}>SCORE</Text>
                 <Text style={styles.score}>{myScore}</Text>
 
-                {/* 🙈 DUMMY BUTTONS HIDDEN IF SINGLE PLAYER */}
                 {isMultiplayer && (
                     <>
                         <TouchableOpacity style={[styles.emojiBtn, styles.emojiLeft]} onPress={() => sendEmoji("snail")}>
@@ -283,17 +316,17 @@ const styles = StyleSheet.create({
   timerLabel: { color: 'white', fontWeight: 'bold', fontSize: 16 },
   timer: { fontSize: 80, fontWeight: '900', color: 'white' },
   gameArea: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  
-  // VS Screen Styles REMOVED (Moved to VSScreen.js)
-
   tapContainer: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   tapButton: { width: 260, height: 260, backgroundColor: '#FFD700', borderRadius: 130, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, elevation: 10, zIndex: 1 },
   tapButtonInner: { width: 230, height: 230, borderRadius: 115, borderWidth: 5, borderColor: '#FFF', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFC800' },
   tapText: { fontSize: 50, fontWeight: '900', color: 'white', fontStyle: 'italic' },
-  messageBubble: { position: 'absolute', left: -10, top: -80, backgroundColor: 'white', paddingVertical: 10, paddingHorizontal: 15, borderRadius: 20, zIndex: 99, shadowColor: '#000', shadowOffset: {width:2, height:2}, shadowOpacity:0.3, maxWidth: 220, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  
+  // 🚨 გასწორებული ემოჯის სტილები
+  messageBubble: { position: 'absolute', top: -90, alignSelf: 'center', backgroundColor: 'white', paddingVertical: 10, paddingHorizontal: 15, borderRadius: 20, zIndex: 99, shadowColor: '#000', shadowOffset: {width:2, height:2}, shadowOpacity:0.3, maxWidth: 220, flexDirection: 'row', alignItems: 'center', gap: 10 },
   bubbleImage: { width: 40, height: 40 },
   messageText: { color: '#333', fontWeight: 'bold', fontSize: 16, flexShrink: 1 },
-  bubbleArrow: { position: 'absolute', bottom: -10, left: 20, width: 0, height: 0, borderLeftWidth: 10, borderLeftColor: 'transparent', borderRightWidth: 10, borderRightColor: 'transparent', borderTopWidth: 10, borderTopColor: 'white' },
+  bubbleArrow: { position: 'absolute', bottom: -10, alignSelf: 'center', width: 0, height: 0, borderLeftWidth: 10, borderLeftColor: 'transparent', borderRightWidth: 10, borderRightColor: 'transparent', borderTopWidth: 10, borderTopColor: 'white' },
+  
   footer: { alignItems: 'center', marginBottom: 20, position: 'relative', width: '100%' },
   scoreLabel: { color: 'white', fontSize: 16, fontWeight: 'bold' },
   score: { fontSize: 50, fontWeight: '900', color: 'white' },

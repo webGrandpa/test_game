@@ -22,23 +22,49 @@ class SoundService {
     this.soundEnabled = true;   // For SFX (Taps)
     this.musicEnabled = true;   // For Background Music
     this.hapticsEnabled = true;
-    
+
     this.bgmObject = null; // We need to keep track of the music player
+    this.sounds = {};          // 🚀 preload-ებული SFX player-ები (თითო ხმაზე ერთი)
+    this.preloadPromise = null;
   }
 
   async init() {
-    const s = await AsyncStorage.getItem(SOUND_KEY);
-    const m = await AsyncStorage.getItem(MUSIC_KEY);
-    const h = await AsyncStorage.getItem(HAPTICS_KEY);
-    
+    const [s, m, h] = await Promise.all([
+      AsyncStorage.getItem(SOUND_KEY),
+      AsyncStorage.getItem(MUSIC_KEY),
+      AsyncStorage.getItem(HAPTICS_KEY),
+    ]);
+
     this.soundEnabled = s !== 'false';
     this.musicEnabled = m !== 'false';
     this.hapticsEnabled = h !== 'false';
+
+    // 🚀 SFX-ების წინასწარ ჩატვირთვა — ყოველ tap-ზე ახალი native player-ის შექმნა/წაშლა
+    // ხმის დაგვიანებას და GC წნევას იწვევდა
+    this.preloadSounds();
 
     // Start Music immediately if enabled (only if not already playing)
     if (this.musicEnabled && !this.bgmObject) {
       this.playBackgroundMusic(SOUND_FILES.bgm);
     }
+  }
+
+  async preloadSounds() {
+    if (this.preloadPromise) return this.preloadPromise;
+    // პარალელურად — ჯამური დრო ერთი ხმის ჩატვირთვას უტოლდება და არა ხუთის ჯამს
+    this.preloadPromise = Promise.all(
+      Object.entries(SOUND_FILES)
+        .filter(([name]) => name !== 'bgm') // მუსიკას ცალკე player აქვს
+        .map(async ([name, file]) => {
+          try {
+            const { sound } = await Audio.Sound.createAsync(file, { shouldPlay: false });
+            this.sounds[name] = sound;
+          } catch (error) {
+            console.warn(`Sound preload failed (${name}):`, error);
+          }
+        })
+    );
+    return this.preloadPromise;
   }
 
   // 👇 NEW: Handle Background Music
@@ -104,11 +130,18 @@ class SoundService {
   async play(name) {
     if (!this.soundEnabled) return;
     try {
+      const preloaded = this.sounds[name];
+      if (preloaded) {
+        // replayAsync თავიდან უკრავს უკვე ჩატვირთულ ხმას — სწრაფი და იაფი
+        await preloaded.replayAsync();
+        return;
+      }
+      // Fallback: preload ჯერ არ დასრულებულა
       const { sound } = await Audio.Sound.createAsync(SOUND_FILES[name]);
       await sound.playAsync();
-      sound.setOnPlaybackStatusUpdate(async (status) => {
+      sound.setOnPlaybackStatusUpdate((status) => {
         if (status.didJustFinish) {
-          await sound.unloadAsync();
+          sound.unloadAsync();
         }
       });
     } catch (error) {

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Overtap",
     "slug": "overtap-me",
-    "version": "1.4.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     
     "icon": "./assets/images/icon_foreground.png", 
@@ -30,7 +30,7 @@
       }
     },
     "android": {
-      "versionCode": 14,
+      "versionCode": 17,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon_foreground.png",
         "backgroundColor": "#4FACFE"
@@ -56,7 +56,15 @@
           "userTrackingPermission": "This identifier will be used to deliver personalized ads to you."
         }
       ],
-      "expo-build-properties"
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,0 +1,6 @@
+# IDE metadata
+.idea/
+.vscode/
+
+# macOS
+.DS_Store

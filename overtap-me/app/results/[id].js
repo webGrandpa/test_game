@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react'; // 👈 დაემატა useRef
 import { View, Text, StyleSheet, ActivityIndicator, ScrollView, BackHandler } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
 import RoomService from '../../services/RoomService';
-import SoundService from '../../services/SoundService';
 import RankService from '../../services/RankService';
 import { UserService } from '../../services/UserService';
 import { useInterstitialAd } from '../../hooks/useInterstitialAd';
@@ -26,22 +25,47 @@ export default function ResultsScreen() {
   const [loading, setLoading] = useState(true);
   const [calculatedPlayers, setCalculatedPlayers] = useState([]);
 
+  // 🚨 State-ის მაგივრად ვიყენებთ Ref-ს, რომ თავიდან ავიცილოთ უსასრულო ციკლი
+  const hasProcessedResult = useRef(false);
+  const fallbackTimerRef = useRef(null);
+  const latestResultRef = useRef(null); // ბოლო snapshot-ის { gameMode, sortedPlayers }
+
   // 💰 Setup Interstitial Ad
   const { showInterstitialAd } = useInterstitialAd();
-  const [currentUserId, setCurrentUserId] = useState(null);
-  const [currentUserName, setCurrentUserName] = useState(null);
+
+  // 🆔 ოთახში ჩემი იდენტობა push-key-ა (lobby ინახავს 'currentUserId'-ში).
+  // UserService.getUserId() სულ სხვა (მოწყობილობის) ID-ა — მოთამაშეების id-ს ვერასდროს
+  // დაემთხვეოდა, რის გამოც isWinner ყოველთვის false იყო და give-up-მა შეიძლებოდა
+  // საკუთარ თავს მიაკუთვნოს მოგება.
+  const [myPlayerId, setMyPlayerId] = useState(null);
+  const myPlayerIdRef = useRef(null);
+
+  // 🏁 შედეგის საბოლოო დამუშავება (rank) — მხოლოდ ერთხელ
+  const processFinalResult = () => {
+    if (hasProcessedResult.current || !latestResultRef.current) return;
+    hasProcessedResult.current = true;
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    const { gameMode, sortedPlayers } = latestResultRef.current;
+    if (gameMode && gameMode.startsWith('online')) {
+      handleRankUpdate(sortedPlayers);
+    }
+  };
 
   useEffect(() => {
-    const initUser = async () => {
-        const uid = await UserService.getUserId();
-        const name = await AsyncStorage.getItem('userName');
-        setCurrentUserId(uid);
-        setCurrentUserName(name);
-    };
-    initUser();
+    let unsubscribe = null;
+    let cancelled = false;
 
-    // 🎧 LISTEN FOR UPDATES (Real-time Tie Resolution & Rematch)
-    const unsubscribe = RoomService.listenToRoom(id, (data) => {
+    const init = async () => {
+      const roomPlayerId = await AsyncStorage.getItem('currentUserId');
+      if (cancelled) return;
+      myPlayerIdRef.current = roomPlayerId;
+      setMyPlayerId(roomPlayerId);
+
+      // 🎧 LISTEN FOR UPDATES (Real-time Tie Resolution & Rematch)
+      unsubscribe = RoomService.listenToRoom(id, (data) => {
       if (data) {
         // 🚨 REMATCH TRIGGERED? -> Go to Lobby
         if (data.status === 'waiting') {
@@ -103,17 +127,28 @@ export default function ResultsScreen() {
 
         setCalculatedPlayers(sortedPlayers);
         setRoomData(data);
-        
-        // Play win sound only once (naive check)
-        if (loading) SoundService.play('win'); 
+        latestResultRef.current = { gameMode: data.gameMode, sortedPlayers };
 
-        // 3. 🏆 UPDATE RANK (Online Only) - Only update once
-        if (loading && data.gameMode && data.gameMode.startsWith('online')) {
-           handleRankUpdate(data.gameMode, sortedPlayers);
+        // 🏁 rank ითვლება მხოლოდ მაშინ, როცა ყველა მოთამაშე დაასრულებს —
+        // თორემ ადრე დამსრულებელი მოწინააღმდეგის საბოლოო ქულას ვერ ხედავდა და
+        // ორივე კლიენტი საკუთარ თავს გამარჯვებულად თვლიდა (ორივეს +25).
+        const isOnlineMode = data.gameMode && data.gameMode.startsWith('online');
+        const everyoneFinished = playersArray.length > 0 && playersArray.every(p => p.finished);
+
+        if (!hasProcessedResult.current) {
+          if (!isOnlineMode || everyoneFinished) {
+            processFinalResult();
+          } else if (!fallbackTimerRef.current) {
+            // ⏳ fallback: მოწინააღმდეგე გაითიშა და finished ვერასდროს დადგება —
+            // 12 წამში ბოლო ცნობილი მდგომარეობით ვასრულებთ
+            fallbackTimerRef.current = setTimeout(processFinalResult, 12000);
+          }
         }
       }
       setLoading(false);
-    });
+      });
+    };
+    init();
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       handleExit();
@@ -121,15 +156,18 @@ export default function ResultsScreen() {
     });
 
     return () => {
-        unsubscribe();
+        cancelled = true;
+        if (unsubscribe) unsubscribe();
         backHandler.remove();
+        if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
     };
   }, [id]);
 
-  const handleRankUpdate = async (gameMode, sortedPlayers) => {
+  const handleRankUpdate = async (sortedPlayers) => {
      try {
-        const myName = await AsyncStorage.getItem('userName');
-        const myPlayer = sortedPlayers.find(p => p.name === myName);
+        // 🆔 ჩემი მოთამაშე id-ით და არა სახელით — default სახელები (Player42) მეორდება
+        // და კოლიზიისას rank არასწორ მოთამაშეს ეწერებოდა
+        const myPlayer = sortedPlayers.find(p => p.id === myPlayerIdRef.current);
         const points = myPlayer ? (myPlayer.rankChange || 0) : 0;
         if (points !== 0) {
             await RankService.updateRank(await UserService.getUserId(), points);
@@ -138,19 +176,21 @@ export default function ResultsScreen() {
   };
 
   const handleExit = () => {
-    showInterstitialAd();
-    router.replace('/');
+    // 🚨 ნავიგაცია რეკლამის დახურვისას (ან მაშინვე, თუ რეკლამა არ არის) —
+    // ძველი 300ms setTimeout რეკლამას ეკრანს აცლიდა
+    showInterstitialAd(() => {
+        router.replace('/');
+    });
   };
 
   const handleRematch = async () => {
-      // ⚠️ EXISTING (Private Tie Only)
       await RoomService.resetRoom(id);
   };
 
   // ⚔️ REVENGE SYSTEM HANDLERS
   const handleRequestRematch = async () => {
-      const myId = await UserService.getUserId(); // SEND ID NOT NAME
-      await RoomService.requestRematch(id, myId);
+      // ოთახის player id — RevengeSection ამას ადარებს currentUserId prop-ს
+      await RoomService.requestRematch(id, myPlayerIdRef.current);
   };
 
   const handleAcceptRematch = async () => {
@@ -162,8 +202,9 @@ export default function ResultsScreen() {
   };
 
   const handleGiveUp = async () => {
-      const myId = await UserService.getUserId();
-      const opponent = calculatedPlayers.find(p => p.id !== myId);
+      // 🆔 ოთახის player id-ით — მოწყობილობის ID არცერთ p.id-ს არ ემთხვეოდა და
+      // "give up"-ს შეეძლო მოგება საკუთარი თავისთვის მიეკუთვნებინა
+      const opponent = calculatedPlayers.find(p => p.id !== myPlayerIdRef.current);
       if (opponent) {
           await RoomService.resolveTie(id, opponent.id);
       }
@@ -179,12 +220,10 @@ export default function ResultsScreen() {
   }
 
   const isBillSplit = roomData.gameMode === 'bill_split';
-  // DRAW LOGIC CHECK
   const isTie = !roomData.tieResolution && (roomData.isTie || (calculatedPlayers.length >= 2 && calculatedPlayers[0].score === calculatedPlayers[1].score && !isBillSplit));
   const isOnline = roomData.gameMode.startsWith('online');
-  
-  // DETERMINE IF WINNER (Index 0) - USE NAME MATCH
-  const isWinner = calculatedPlayers.length > 0 && calculatedPlayers[0].id === currentUserId;
+  const isParty = roomData.gameMode === 'party';
+  const isWinner = calculatedPlayers.length > 0 && calculatedPlayers[0].id === myPlayerId;
 
   return (
     <ScreenWrapper style={styles.container} variant={isBillSplit ? 'bill_split' : 'home'}>
@@ -194,12 +233,10 @@ export default function ResultsScreen() {
           {isBillSplit ? "PAYMENT DUE!" : (isTie ? "IT'S A DRAW!" : "GAME OVER")}
         </Text>
 
-        {/* 1. 🧾 BILL SPLIT RECEIPT */}
         {isBillSplit && (
           <BillReceipt calculatedPlayers={calculatedPlayers} totalBill={roomData.totalBill} />
         )}
         
-        {/* 2. 🏆 RESULTS TABLE */}
         {!isBillSplit && (
             <RankedResultsTable 
                 calculatedPlayers={calculatedPlayers} 
@@ -208,31 +245,43 @@ export default function ResultsScreen() {
             />
         )}
 
-        {/* 2.5 🎲 STAKE / PUNISHMENT (Duel Only) */}
-        {!isTie && !isBillSplit && roomData.customStake && roomData.gameMode === 'duel' && (
+        {/* 🏷️ duel → წაგებულის სასჯელი; party → გამარჯვებულის ტიტული (აქამდე party-ში საერთოდ არ ჩანდა) */}
+        {!isTie && !isBillSplit && roomData.customStake && (roomData.gameMode === 'duel' || isParty) && (
             <View style={styles.stakeCard}>
-                <Text style={styles.stakeTitle}>PUNISHMENT</Text>
-                <Text style={styles.stakeText}>
-                    <Text style={{fontWeight: '900', color: '#FF6B6B'}}>
-                        {calculatedPlayers[calculatedPlayers.length - 1]?.name}
-                    </Text> 
-                    {' '}HAS TO:
-                </Text>
+                {isParty ? (
+                    <>
+                        <Text style={[styles.stakeTitle, { color: '#4CD964' }]}>WINNER'S TITLE</Text>
+                        <Text style={styles.stakeText}>
+                            <Text style={{fontWeight: '900', color: '#4CD964'}}>
+                                {calculatedPlayers[0]?.name}
+                            </Text>
+                            {' '}IS:
+                        </Text>
+                    </>
+                ) : (
+                    <>
+                        <Text style={styles.stakeTitle}>PUNISHMENT</Text>
+                        <Text style={styles.stakeText}>
+                            <Text style={{fontWeight: '900', color: '#FF6B6B'}}>
+                                {calculatedPlayers[calculatedPlayers.length - 1]?.name}
+                            </Text>
+                            {' '}HAS TO:
+                        </Text>
+                    </>
+                )}
                 <Text style={styles.stakeValue}>"{roomData.customStake}"</Text>
             </View>
         )}
         
-        {/* 3. ⚔️ PRIVATE TIE BREAKER UI */}
         {isTie && !isOnline && (
             <TieBreakerSection onRematch={handleRematch} onGiveUp={handleGiveUp} />
         )}
 
-        {/* 4. ⚔️ REVENGE SYSTEM UI (1v1 Modes Only) */}
         {!isTie && !isBillSplit && (roomData.gameMode.includes('duel')) && (
-            <RevengeSection 
+            <RevengeSection
                 rematchStatus={roomData.rematchStatus}
-                rematchRequesterId={roomData.rematchRequester} // NOW COMPARING ID WITH ID
-                currentUserId={currentUserId}
+                rematchRequesterId={roomData.rematchRequester}
+                currentUserId={myPlayerId}
                 isWinner={isWinner}
                 onRequest={handleRequestRematch}
                 onAccept={handleAcceptRematch}
@@ -240,7 +289,6 @@ export default function ResultsScreen() {
             />
         )}
 
-        {/* Hide Back Button if handling private tie OR waiting for revenge */}
         {(!isTie || isOnline) && roomData.rematchStatus !== 'requested' && (
             <View style={styles.footer}>
             <CartoonButton 
@@ -268,7 +316,6 @@ const styles = StyleSheet.create({
   
   footer: { width: '100%', alignItems: 'center' },
 
-  // Punishments
   stakeCard: {
     backgroundColor: 'rgba(255,255,255,0.9)',
     padding: 20,
@@ -281,24 +328,7 @@ const styles = StyleSheet.create({
     borderColor: '#FF6B6B',
     transform: [{ rotate: '-2deg' }]
   },
-  stakeTitle: {
-    fontFamily: 'TitanOne_400Regular',
-    fontSize: 18,
-    color: '#FF6B6B',
-    marginBottom: 10
-  },
-  stakeText: {
-    fontSize: 16,
-    color: '#333',
-    fontWeight: '600',
-    marginBottom: 5,
-    textAlign: 'center'
-  },
-  stakeValue: {
-    fontFamily: 'TitanOne_400Regular',
-    fontSize: 24,
-    color: '#333',
-    textAlign: 'center',
-    marginTop: 5
-  },
+  stakeTitle: { fontFamily: 'TitanOne_400Regular', fontSize: 18, color: '#FF6B6B', marginBottom: 10 },
+  stakeText: { fontSize: 16, color: '#333', fontWeight: '600', marginBottom: 5, textAlign: 'center' },
+  stakeValue: { fontFamily: 'TitanOne_400Regular', fontSize: 24, color: '#333', textAlign: 'center', marginTop: 5 },
 });

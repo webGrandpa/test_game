@@ -16,6 +16,11 @@ web-build/
 *.key
 *.mobileprovision
 
+# Build artifacts (64MB-იანი .aab შემთხვევით მოხვდა git-ში — აღარასდროს)
+*.aab
+*.apk
+*.ipa
+
 # Metro
 .metro-health-check*
 

@@ -139,7 +139,7 @@ export default function Home() {
       </View>
 
 
-      <Text style={styles.footer}>v1.4</Text>
+      <Text style={styles.footer}>v1.7</Text>
       
 
       {/* [PURCHASES DISABLED]

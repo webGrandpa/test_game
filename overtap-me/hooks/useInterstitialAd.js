@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AdConfig } from '../services/AdConfig';
-// [PURCHASES DISABLED]
-// import PremiumService from '../services/PremiumService';
+import { useCallback, useEffect, useRef } from 'react';
+import { AdConfig, isAdUnitConfigured } from '../services/AdConfig';
 
 let InterstitialAd = null;
 let AdEventType = null;
@@ -14,51 +12,93 @@ try {
   console.log('AdMob not available (Expo Go detected)');
 }
 
+// showInterstitialAd(onDone):
+//  - თუ რეკლამა ჩატვირთულია → აჩვენებს და onDone-ს იძახებს დახურვისას (CLOSED)
+//  - თუ არა (Expo Go, iOS placeholder, ჯერ იტვირთება) → onDone-ს მაშინვე იძახებს
+// ასე ნავიგაცია აღარ ითიშება ფიქსირებული setTimeout-ით რეკლამის გამოჩენამდე.
 export const useInterstitialAd = () => {
-  // If ads are not loaded (e.g. Expo Go), return a dummy function
-  if (!InterstitialAd) {
-    return { showInterstitialAd: () => console.log('AdMob missing: Skipping interstitial') };
-  }
-
   const adUnitId = AdConfig.INTERSTITIAL_ID;
+  const adAvailable = !!InterstitialAd && isAdUnitConfigured(adUnitId);
 
-  const [loaded, setLoaded] = useState(false);
-  const [interstitial, setInterstitial] = useState(null);
+  // 🛡️ state-ის მაგივრად ref: showInterstitialAd ხშირად ძველი რენდერის closure-იდან იძახება
+  // (მაგ. თამაშის თაიმერიდან) — state იქ გაყინული false დარჩებოდა და რეკლამა ვერასდროს გამოჩნდებოდა
+  const loadedRef = useRef(false);
+  const adRef = useRef(null);
+  const onDoneRef = useRef(null);
+
+  // callback-ის ერთჯერადი გამოძახება (CLOSED-ზეც და show()-ის ერორზეც ერთი და იგივე გზა)
+  const fireOnDone = () => {
+    const cb = onDoneRef.current;
+    onDoneRef.current = null;
+    if (cb) cb();
+  };
 
   useEffect(() => {
-    const ad = InterstitialAd.createForAdRequest(adUnitId, {
-      requestNonPersonalizedAdsOnly: true,
-    });
+    if (!adAvailable) return;
 
-    const unsubscribeLoaded = ad.addAdEventListener(AdEventType.LOADED, () => {
-      setLoaded(true);
-    });
-    
-    const unsubscribeClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
-      setLoaded(false);
-      ad.load(); // Load next one
-    });
+    let isMounted = true;
+    let unsubscribeLoaded = null;
+    let unsubscribeClosed = null;
+    let unsubscribeError = null;
 
-    ad.load();
-    setInterstitial(ad);
+    const loadAd = () => {
+      const ad = InterstitialAd.createForAdRequest(adUnitId, {});
+      adRef.current = ad;
+
+      unsubscribeLoaded = ad.addAdEventListener(AdEventType.LOADED, () => {
+        loadedRef.current = true;
+        console.log('Ad Loaded successfully!');
+      });
+
+      unsubscribeClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
+        loadedRef.current = false;
+        console.log('Ad closed, loading next ad...');
+        // ვატყობინებთ გამომძახებელს, რომ განაგრძოს (მაგ. ნავიგაცია)
+        fireOnDone();
+        // Remove old listeners
+        if (unsubscribeLoaded) unsubscribeLoaded();
+        if (unsubscribeClosed) unsubscribeClosed();
+        if (unsubscribeError) unsubscribeError();
+        // Create and load a fresh ad for the next time
+        if (isMounted) loadAd();
+      });
+
+      unsubscribeError = ad.addAdEventListener(AdEventType.ERROR, (error) => {
+        // code 3 = no-fill, code 1 = invalid request, code 2 = network, code 0 = internal
+        console.log(`Interstitial failed to load [${error?.code ?? '?'}]:`, error?.message ?? error);
+        loadedRef.current = false;
+      });
+
+      ad.load();
+    };
+
+    loadAd();
 
     return () => {
-      unsubscribeLoaded();
-      unsubscribeClosed();
+      isMounted = false;
+      loadedRef.current = false;
+      if (unsubscribeLoaded) unsubscribeLoaded();
+      if (unsubscribeClosed) unsubscribeClosed();
+      if (unsubscribeError) unsubscribeError();
     };
-  }, []);
+  }, [adUnitId, adAvailable]);
 
-  const showInterstitialAd = async () => {
-    // [PURCHASES DISABLED] — ads always show
-    // const premium = await PremiumService.isPremium();
-    // if (premium) return;
-
-    if (loaded && interstitial) {
-      interstitial.show();
-    } else {
-      console.log("Ad not loaded yet");
+  const showInterstitialAd = useCallback((onDone) => {
+    if (!adAvailable || !loadedRef.current || !adRef.current) {
+      console.log(adAvailable ? 'Ad not loaded yet' : 'AdMob missing: Skipping interstitial');
+      if (onDone) onDone();
+      return;
     }
-  };
+
+    onDoneRef.current = onDone || null;
+    loadedRef.current = false; // დაზღვევა, რომ მეორედ აღარ სცადოს გამოძახება
+    try {
+      adRef.current.show();
+    } catch (error) {
+      console.log('Interstitial show error:', error);
+      fireOnDone();
+    }
+  }, [adAvailable]);
 
   return { showInterstitialAd };
 };

@@ -21,6 +21,18 @@ export const UserService = {
     return id;
   },
 
+  // 📊 ლოკალური სტატისტიკა ქსელური მოთხოვნების გარეშე (ლობის ბარათებისთვის)
+  getLocalStats: async () => {
+    const empty = { gamesPlayed: 0, wins: 0, losses: 0, bestScore: 0, totalTaps: 0 };
+    try {
+      const statsJson = await AsyncStorage.getItem(STATS_KEY);
+      return statsJson ? { ...empty, ...JSON.parse(statsJson) } : empty;
+    } catch (error) {
+      console.warn("Error reading local stats:", error);
+      return empty;
+    }
+  },
+
   // 1. Get current stats
   getProfile: async () => {
     try {
@@ -34,14 +46,7 @@ export const UserService = {
       const rank = await RankService.getRank(userId);
 
 
-      const statsJson = await AsyncStorage.getItem(STATS_KEY);
-      const stats = statsJson ? JSON.parse(statsJson) : {
-        gamesPlayed: 0,
-        wins: 0,
-        losses: 0,
-        bestScore: 0,
-        totalTaps: 0,
-      };
+      const stats = await UserService.getLocalStats();
 
       return { name, ...stats, rank }; // 👈 Return Rank instead of avg logic if needed, or both
     } catch (error) {
@@ -61,10 +66,7 @@ export const UserService = {
   updateStats: async (myScore, isWinner, gameMode) => {
     // 🛑 Standard Stats Logic (Local)
     try {
-      const statsJson = await AsyncStorage.getItem(STATS_KEY);
-      const current = statsJson ? JSON.parse(statsJson) : {
-        gamesPlayed: 0, wins: 0, losses: 0, bestScore: 0, totalTaps: 0
-      };
+      const current = await UserService.getLocalStats();
       
       const newStats = {
         gamesPlayed: current.gamesPlayed + 1,

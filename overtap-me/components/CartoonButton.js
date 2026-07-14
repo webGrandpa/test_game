@@ -18,26 +18,26 @@ export default function CartoonButton({ title, subtitle, onPress, variant = 'pri
 
   const handlePressIn = () => {
     if (disabled) return;
-    SoundService.play('tap'); 
-    SoundService.vibrate('light'); 
-    Animated.spring(pressAnim, { toValue: 1, useNativeDriver: false, speed: 30, bounciness: 0 }).start();
+    SoundService.play('tap');
+    SoundService.vibrate('light');
+    // 🚀 native driver — ანიმაცია UI thread-ზე დარბის და JS-ის დატვირთვა ვერ ამუხრუჭებს
+    Animated.spring(pressAnim, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 0 }).start();
   };
 
   const handlePressOut = () => {
     if (disabled) return;
-    Animated.spring(pressAnim, { toValue: 0, useNativeDriver: false, speed: 20, bounciness: 8 }).start();
+    Animated.spring(pressAnim, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 8 }).start();
   };
 
   const translateY = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] });
-  const shadowHeight = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 4] });
   const scale = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.98] });
 
   return (
     <TouchableWithoutFeedback onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut} disabled={disabled}>
       <View style={[styles.container, style, disabled && styles.disabledContainer]}>
-        
-        {/* SHADOW BASE */}
-        <Animated.View style={[styles.shadowLayer, { backgroundColor: theme.shadow, height: shadowHeight, width: '98%', alignSelf: 'center' }]} />
+
+        {/* SHADOW BASE — ფიქსირებული სიმაღლე: ღილაკი translateY-ით ჩამოდის და ისედაც ფარავს */}
+        <View style={[styles.shadowLayer, { backgroundColor: theme.shadow, height: 12, width: '98%', alignSelf: 'center' }]} />
         
         {/* BUTTON FACE */}
         <Animated.View style={[styles.buttonFace, { backgroundColor: theme.front, transform: [{ translateY }, { scale }] }]}>
