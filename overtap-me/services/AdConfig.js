@@ -6,10 +6,8 @@ import { Platform } from 'react-native';
 
 // Set this to TRUE to force Test Ads even in production builds (e.g. for internal testing)
 // Set this to FALSE to use Real Ads in production builds
-// 🚨🚨🚨 ახლა TRUE-ზეა დიაგნოსტიკური ექსპერიმენტისთვის: ააწყვე release APK (eas build --profile preview)
-// და თუ სატესტო რეკლამები გამოჩნდა → კოდი მუშაობს და პრობლემა AdMob ანგარიშშია.
-// ⚠️ PLAY STORE-ზე ატვირთვამდე აუცილებლად დააბრუნე FALSE-ზე!
-const FORCE_TEST_MODE = true;
+// ✅ 2026-07: დიაგნოსტიკურმა ექსპერიმენტმა დაადასტურა, რომ release build-ში რეკლამები მუშაობს.
+const FORCE_TEST_MODE = false;
 
 const REAL_AD_IDS = {
   BANNER: Platform.OS === 'android' 

@@ -142,6 +142,7 @@ export default function GameScreen() {
         setCountdown("GO!");
         setIsCountingDown(false);
         isGameActiveRef.current = true;
+        SoundService.stop('tick'); // tick.mp3 3წმ-იანია — თამაშში რომ არ გადმოჰყვეს
         SoundService.play('go');
         SoundService.vibrate('medium');
         startGameTimer();

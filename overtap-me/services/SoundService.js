@@ -130,22 +130,39 @@ class SoundService {
   async play(name) {
     if (!this.soundEnabled) return;
     try {
-      const preloaded = this.sounds[name];
-      if (preloaded) {
-        // replayAsync თავიდან უკრავს უკვე ჩატვირთულ ხმას — სწრაფი და იაფი
-        await preloaded.replayAsync();
+      let sound = this.sounds[name];
+      if (!sound && this.preloadPromise) {
+        // preload ჯერ მიდის — დაველოდოთ, თორემ ცალკე player-ები შეიქმნება
+        // და ერთი და იგივე ხმა ერთმანეთს დაედება (მაგ. countdown-ის tick-ები)
+        await this.preloadPromise;
+        sound = this.sounds[name];
+      }
+      if (sound) {
+        // replayAsync თავიდან უკრავს იმავე player-ს — წინა დაკვრა წყდება, გადაფარვა არ ხდება
+        await sound.replayAsync();
         return;
       }
-      // Fallback: preload ჯერ არ დასრულებულა
-      const { sound } = await Audio.Sound.createAsync(SOUND_FILES[name]);
-      await sound.playAsync();
-      sound.setOnPlaybackStatusUpdate((status) => {
+      // Fallback: preload ჩავარდა ამ ხმაზე
+      const { sound: adhoc } = await Audio.Sound.createAsync(SOUND_FILES[name]);
+      await adhoc.playAsync();
+      adhoc.setOnPlaybackStatusUpdate((status) => {
         if (status.didJustFinish) {
-          sound.unloadAsync();
+          adhoc.unloadAsync();
         }
       });
     } catch (error) {
       console.warn('SoundService play error:', error);
+    }
+  }
+
+  // 🛑 კონკრეტული ხმის გაჩერება (მაგ. გაწელილი tick-ი "GO!"-ს მომენტში)
+  async stop(name) {
+    const sound = this.sounds[name];
+    if (!sound) return;
+    try {
+      await sound.stopAsync();
+    } catch (error) {
+      // ignore — შესაძლოა უკვე გაჩერებულია
     }
   }
 
