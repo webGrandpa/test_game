@@ -1,7 +1,9 @@
 import { db } from "../firebaseConfig";
 import {
-  ref, set, push, onValue, runTransaction, get, update, serverTimestamp
+  ref, set, push, onValue, runTransaction, get, update, serverTimestamp, remove, onDisconnect
 } from "firebase/database";
+import { AuthService } from "./AuthService";
+import { captureError } from "./Monitoring";
 
 const generateRoomCode = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -34,6 +36,8 @@ const RoomService = {
   // 🏠 CREATE ROOM
   createRoom: async (gameMode, totalBill = 0, customStake = '', splitMethod = 'standard') => {
     try {
+      // 🔐 ჯერ ავტორიზაცია დასრულდეს — მკაცრი წესებით უავტორიზაციო ჩაწერა უარყოფილია
+      await AuthService.getUid();
       const roomId = generateRoomCode();
       const roomRef = ref(db, `rooms/${roomId}`);
       
@@ -63,6 +67,8 @@ const RoomService = {
   // (ორ მოთამაშეს ერთი და იგივე default სახელი რომ ჰქონდეს, ერთ player-ს აღარ გაინაწილებენ).
   joinRoom: async (roomId, playerName, stats = { wins: 0, gamesPlayed: 0 }, rank = 500, deviceId = null) => {
     try {
+      // 🔐 ჯერ ავტორიზაცია დასრულდეს — მკაცრი წესებით უავტორიზაციო ჩაწერა უარყოფილია
+      await AuthService.getUid();
       const roomRef = ref(db, `rooms/${roomId}`);
       const snapshot = await get(roomRef);
       if (!snapshot.exists()) throw new Error("Room does not exist.");
@@ -84,7 +90,11 @@ const RoomService = {
         );
         if (existingPlayer) {
           joinedPlayerId = existingPlayer.id;
-          return roomData; // უცვლელად ვტოვებთ
+          // ♻️ ხელახლა შემოსვლისას ძველი "წავიდა/დაასრულა" ნიშნები იწმინდება —
+          // თორემ rematch-ში მოწინააღმდეგე სამუდამოდ "Opponent left"-ს დაინახავდა
+          existingPlayer.left = null;
+          existingPlayer.finished = null;
+          return roomData;
         }
 
         // 2. Check if game is already playing
@@ -184,9 +194,28 @@ const RoomService = {
   },
 
   declineRematch: async (roomId) => {
-    await update(ref(db, `rooms/${roomId}`), { 
-      rematchStatus: 'declined' 
+    await update(ref(db, `rooms/${roomId}`), {
+      rematchStatus: 'declined'
     });
+  },
+
+  // ↩️ CANCEL REMATCH — მომთხოვნელს შეუძლია ლოდინის გაუქმება (გაჭედვის საწინააღმდეგო)
+  cancelRematch: async (roomId) => {
+    await update(ref(db, `rooms/${roomId}`), {
+      rematchStatus: 'none',
+      rematchRequester: null
+    });
+  },
+
+  // 🚪 MARK LEFT — results-დან გასვლისას ვნიშნავთ (არ ვშლით, რომ ცხრილი არ დაინგრეს);
+  // მოწინააღმდეგე ხედავს "Opponent left"-ს და რევანშს აღარ ელოდება
+  markPlayerLeft: async (roomId, playerId) => {
+    if (!roomId || !playerId) return;
+    try {
+      await update(ref(db, `rooms/${roomId}/players/${playerId}`), { left: true });
+    } catch (error) {
+      console.warn("markPlayerLeft failed:", error);
+    }
   },
 
   // 🔄 RESET FOR REMATCH
@@ -206,9 +235,46 @@ const RoomService = {
         updates[`rooms/${roomId}/players/${key}/score`] = 0;
         updates[`rooms/${roomId}/players/${key}/reaction`] = '';
         updates[`rooms/${roomId}/players/${key}/finished`] = null; // 🏁 ახალი რაუნდისთვის
+        updates[`rooms/${roomId}/players/${key}/left`] = null;     // 🚪 "წავიდა" ნიშანიც იწმინდება
     });
 
     await update(ref(db), updates);
+  },
+
+  // 🚪 LEAVE ROOM — მოთამაშის ჩანაწერის წაშლა, რომ მოწინააღმდეგემ "მოჩვენება" აღარ ნახოს
+  leaveRoom: async (roomId, playerId) => {
+    if (!roomId || !playerId) return;
+    try {
+      await remove(ref(db, `rooms/${roomId}/players/${playerId}`));
+      await RoomService.deleteRoomIfEmpty(roomId);
+    } catch (error) {
+      captureError(error, 'leave-room');
+    }
+  },
+
+  // 🔌 PRESENCE (ლობი) — კავშირის გაწყვეტისას (კრაში, ინტერნეტის დაკარგვა, აპის მოკვლა)
+  // სერვერი თვითონ შლის მოთამაშეს ოთახიდან. აბრუნებს cancel ფუნქციას.
+  registerPresence: (roomId, playerId) => {
+    if (!roomId || !playerId) return () => {};
+    const playerRef = ref(db, `rooms/${roomId}/players/${playerId}`);
+    const disconnectHandler = onDisconnect(playerRef);
+    disconnectHandler.remove().catch((error) => {
+      captureError(error, 'presence-register');
+    });
+    return () => disconnectHandler.cancel().catch(() => {});
+  },
+
+  // 🔌 PRESENCE (თამაში) — თამაშისას გათიშვაზე მოთამაშეს კი არ ვშლით (ქულები/ცხრილი
+  // არ უნდა დაინგრეს), არამედ finished+left ეწერება: მოწინააღმდეგის results მაშინვე
+  // დასრულდება და "Opponent left"-საც დაინახავს, ლოდინში აღარ გაიჭედება.
+  registerGamePresence: (roomId, playerId) => {
+    if (!roomId || !playerId) return () => {};
+    const playerRef = ref(db, `rooms/${roomId}/players/${playerId}`);
+    const disconnectHandler = onDisconnect(playerRef);
+    disconnectHandler.update({ finished: true, left: true }).catch((error) => {
+      captureError(error, 'game-presence-register');
+    });
+    return () => disconnectHandler.cancel().catch(() => {});
   },
 
   // 🗑️ DELETE ROOM IF EMPTY — matchmaking-ის ორმაგი შექმნის race-ის მოსაგვარებლად

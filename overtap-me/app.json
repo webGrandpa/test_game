@@ -2,7 +2,7 @@
   "expo": {
     "name": "Overtap",
     "slug": "overtap-me",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon_foreground.png",
     "scheme": "overtapme",
@@ -28,7 +28,7 @@
       }
     },
     "android": {
-      "versionCode": 18,
+      "versionCode": 19,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon_foreground.png",
         "backgroundColor": "#4FACFE"
@@ -63,7 +63,8 @@
           }
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "@sentry/react-native"
     ],
     "experiments": {
       "typedRoutes": true

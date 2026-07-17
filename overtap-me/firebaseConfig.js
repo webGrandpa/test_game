@@ -1,6 +1,13 @@
 // Import the functions you need from the SDKs you need
+import { Platform } from "react-native";
 import { initializeApp } from "firebase/app";
 import { getDatabase } from "firebase/database";
+// ⚠️ auth-ის იმპორტები '@firebase/auth'-დან და არა 'firebase/auth'-დან:
+// 'firebase/auth'-ის exports-მეპს react-native პირობა არ აქვს და Metro browser build-ს
+// იღებს, სადაც getReactNativePersistence საერთოდ არ არსებობს (სტარტზე კრაში).
+// '@firebase/auth'-ს კი აქვს react-native პირობა → სწორი RN build.
+import { initializeAuth, getAuth, getReactNativePersistence } from "@firebase/auth";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 // import { getAnalytics } from "firebase/analytics";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
@@ -24,5 +31,16 @@ const app = initializeApp(firebaseConfig);
 // 3. Initialize Realtime Database
 const db = getDatabase(app);
 
-// 4. EXPORT the database so RoomService can use it
-export { db };
+// 🔐 Anonymous Auth — RTDB-ის წესებს მხოლოდ auth-იდენტობის დაცვა შეუძლია.
+// RN-ზე persistence AsyncStorage-ით ეწყობა, რომ uid აპის გადატვირთვებს გადაურჩეს.
+let auth;
+if (Platform.OS === "web") {
+  auth = getAuth(app);
+} else {
+  auth = initializeAuth(app, {
+    persistence: getReactNativePersistence(AsyncStorage),
+  });
+}
+
+// 4. EXPORT so services can use them
+export { db, auth };

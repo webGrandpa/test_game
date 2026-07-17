@@ -26,27 +26,34 @@ class SoundService {
     this.bgmObject = null; // We need to keep track of the music player
     this.sounds = {};          // 🚀 preload-ებული SFX player-ები (თითო ხმაზე ერთი)
     this.preloadPromise = null;
+    this.initPromise = null;
   }
 
-  async init() {
-    const [s, m, h] = await Promise.all([
-      AsyncStorage.getItem(SOUND_KEY),
-      AsyncStorage.getItem(MUSIC_KEY),
-      AsyncStorage.getItem(HAPTICS_KEY),
-    ]);
+  // 🧷 run-once: init-ს რამდენიმე ეკრანი იძახებს (home, game, settings) — მეორედ გაშვება
+  // ზედმეტ AsyncStorage წაკითხვებს აკეთებდა და toggle-ის დროს ძველ მნიშვნელობებს აბრუნებდა
+  init() {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = (async () => {
+      const [s, m, h] = await Promise.all([
+        AsyncStorage.getItem(SOUND_KEY),
+        AsyncStorage.getItem(MUSIC_KEY),
+        AsyncStorage.getItem(HAPTICS_KEY),
+      ]);
 
-    this.soundEnabled = s !== 'false';
-    this.musicEnabled = m !== 'false';
-    this.hapticsEnabled = h !== 'false';
+      this.soundEnabled = s !== 'false';
+      this.musicEnabled = m !== 'false';
+      this.hapticsEnabled = h !== 'false';
 
-    // 🚀 SFX-ების წინასწარ ჩატვირთვა — ყოველ tap-ზე ახალი native player-ის შექმნა/წაშლა
-    // ხმის დაგვიანებას და GC წნევას იწვევდა
-    this.preloadSounds();
+      // 🚀 SFX-ების წინასწარ ჩატვირთვა — ყოველ tap-ზე ახალი native player-ის შექმნა/წაშლა
+      // ხმის დაგვიანებას და GC წნევას იწვევდა
+      this.preloadSounds();
 
-    // Start Music immediately if enabled (only if not already playing)
-    if (this.musicEnabled && !this.bgmObject) {
-      this.playBackgroundMusic(SOUND_FILES.bgm);
-    }
+      // Start Music immediately if enabled (only if not already playing)
+      if (this.musicEnabled && !this.bgmObject) {
+        this.playBackgroundMusic(SOUND_FILES.bgm);
+      }
+    })();
+    return this.initPromise;
   }
 
   async preloadSounds() {

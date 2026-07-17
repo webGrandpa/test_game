@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Image } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
@@ -10,19 +10,38 @@ export default function LeaderboardScreen() {
     const router = useRouter();
     const [players, setPlayers] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [myId, setMyId] = useState(null);
+    const [myRank, setMyRank] = useState(null);
 
     useEffect(() => {
         loadLeaderboard();
     }, []);
 
     const loadLeaderboard = async () => {
-        const id = await UserService.getUserId();
-        setMyId(id);
+        try {
+            // ⚡ სია id-ზე არ არის დამოკიდებული — პარალელურად მიდის
+            const dataPromise = RankService.getGlobalLeaderboard();
+            const id = await UserService.getUserId();
+            setMyId(id);
 
-        const data = await RankService.getGlobalLeaderboard();
-        setPlayers(data);
+            const data = await dataPromise;
+            setPlayers(data);
+
+            // 🏆 საკუთარი ქულა: თუ top-100-ში ვართ, სიიდანვე ავიღოთ (ზედმეტი fetch-ის გარეშე);
+            // თუ არა — მხოლოდ რეალური DB-ჩანაწერი ვაჩვენოთ (გამოგონილი 500 არა)
+            const myRow = data.find(p => p.id === id);
+            setMyRank(myRow ? (myRow.rank ?? null) : await RankService.getRankIfExists(id));
+        } catch (error) {
+            console.warn("Leaderboard load failed:", error);
+        }
         setLoading(false);
+        setRefreshing(false);
+    };
+
+    const onRefresh = () => {
+        setRefreshing(true);
+        loadLeaderboard();
     };
 
     const renderItem = ({ item, index }) => {
@@ -73,8 +92,25 @@ export default function LeaderboardScreen() {
                     renderItem={renderItem}
                     contentContainerStyle={styles.listContent}
                     showsVerticalScrollIndicator={false}
+                    refreshControl={
+                        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="white" />
+                    }
                     ListEmptyComponent={
                         <Text style={styles.emptyText}>No players yet. Be the first!</Text>
+                    }
+                    ListFooterComponent={
+                        // 🙋 თუ top-100-ში არ ვართ, ჩვენი ქულა ცალკე რიგად ჩანდეს
+                        !players.some(p => p.id === myId) && myRank !== null ? (
+                            <View style={[styles.row, styles.myRow]}>
+                                <View style={[styles.rankBadge, {backgroundColor: '#2196F3'}]}>
+                                    <Text style={[styles.rankText, {color: 'white'}]}>—</Text>
+                                </View>
+                                <View style={styles.info}>
+                                    <Text style={[styles.name, styles.myName]} numberOfLines={1}>You</Text>
+                                    <Text style={styles.score}>🏆 {myRank}</Text>
+                                </View>
+                            </View>
+                        ) : null
                     }
                 />
             )}

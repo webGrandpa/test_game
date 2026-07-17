@@ -5,8 +5,17 @@ import CartoonButton from './CartoonButton';
 export default function CustomAlert({ visible, title, message, buttons = [], onClose }) {
   if (!visible) return null;
 
+  // 🔙 Android-ის hardware back-ით დახურვისას ერთღილაკიანი ალერტის action არ უნდა გამოგვრჩეს —
+  // მაგ. "Room Not Found"-ის OK ღილაკი ნავიგაციას აკეთებს და მისი გამოტოვება ეკრანზე გვჭედავდა
+  const handleRequestClose = () => {
+    if (buttons.length === 1 && buttons[0].onPress) {
+      buttons[0].onPress();
+    }
+    onClose();
+  };
+
   return (
-    <Modal transparent={true} visible={visible} animationType="fade" onRequestClose={onClose}>
+    <Modal transparent={true} visible={visible} animationType="fade" onRequestClose={handleRequestClose}>
       <View style={styles.overlay}>
         <View style={styles.alertBox}>
           {/* Header / Title */}

@@ -29,6 +29,7 @@ export default function ResultsScreen() {
   const hasProcessedResult = useRef(false);
   const fallbackTimerRef = useRef(null);
   const latestResultRef = useRef(null); // ბოლო snapshot-ის { gameMode, sortedPlayers }
+  const isExitingRef = useRef(false);   // 🚪 BACK TO MENU დაჭერილია — listener-ის ნავიგაცია ითიშება
 
   // 💰 Setup Interstitial Ad
   const { showInterstitialAd } = useInterstitialAd();
@@ -68,14 +69,13 @@ export default function ResultsScreen() {
       unsubscribe = RoomService.listenToRoom(id, (data) => {
       if (data) {
         // 🚨 REMATCH TRIGGERED? -> Go to Lobby
+        // (თუ უკვე გასვლის პროცესში ვართ, ეს ნავიგაცია აღარ გვჭირდება —
+        // თორემ exit-ის ad-სა და lobby-ს replace-ები ერთმანეთს დაეჯახებოდა)
         if (data.status === 'waiting') {
-            router.replace(`/lobby/${id}`);
+            if (!isExitingRef.current) {
+                router.replace(`/lobby/${id}`);
+            }
             return;
-        }
-
-        // 🛑 REMATCH DECLINED?
-        if (data.rematchStatus === 'declined') {
-             // Optional: Handle decline UI here
         }
 
         // 1. Process Players
@@ -176,6 +176,15 @@ export default function ResultsScreen() {
   };
 
   const handleExit = () => {
+    isExitingRef.current = true;
+    // ↩️ ჩვენი დაკიდებული რევანშ-მოთხოვნა გაუქმდეს — მოწინააღმდეგემ მკვდარი CHALLENGE არ მიიღოს
+    if (roomData?.rematchStatus === 'requested' && roomData?.rematchRequester === myPlayerIdRef.current) {
+        RoomService.cancelRematch(id);
+    }
+    // 🚪 მოწინააღმდეგემ იცოდეს, რომ წავედით — რევანშს ტყუილად აღარ დაელოდება
+    if (myPlayerIdRef.current) {
+        RoomService.markPlayerLeft(id, myPlayerIdRef.current);
+    }
     // 🚨 ნავიგაცია რეკლამის დახურვისას (ან მაშინვე, თუ რეკლამა არ არის) —
     // ძველი 300ms setTimeout რეკლამას ეკრანს აცლიდა
     showInterstitialAd(() => {
@@ -183,6 +192,12 @@ export default function ResultsScreen() {
     });
   };
 
+  // ↩️ რევანშის მოთხოვნის გაუქმება — ლოდინის ბარათიდან გამოსასვლელად
+  const handleCancelRematch = async () => {
+      await RoomService.cancelRematch(id);
+  };
+
+  // 🔄 ერთი და იგივე მოქმედება TieBreaker-ის rematch-ისთვისაც და Revenge-ის accept-ისთვისაც
   const handleRematch = async () => {
       await RoomService.resetRoom(id);
   };
@@ -193,18 +208,17 @@ export default function ResultsScreen() {
       await RoomService.requestRematch(id, myPlayerIdRef.current);
   };
 
-  const handleAcceptRematch = async () => {
-      await RoomService.resetRoom(id);
-  };
-
   const handleDeclineRematch = async () => {
       await RoomService.declineRematch(id);
   };
 
   const handleGiveUp = async () => {
       // 🆔 ოთახის player id-ით — მოწყობილობის ID არცერთ p.id-ს არ ემთხვეოდა და
-      // "give up"-ს შეეძლო მოგება საკუთარი თავისთვის მიეკუთვნებინა
-      const opponent = calculatedPlayers.find(p => p.id !== myPlayerIdRef.current);
+      // "give up"-ს შეეძლო მოგება საკუთარი თავისთვის მიეკუთვნებინა.
+      // 3+ მოთამაშიან ფრეზე მოგება ყველაზე მაღალქულიან მოწინააღმდეგეს გადაეცემა.
+      const opponent = calculatedPlayers
+          .filter(p => p.id !== myPlayerIdRef.current)
+          .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
       if (opponent) {
           await RoomService.resolveTie(id, opponent.id);
       }
@@ -283,17 +297,20 @@ export default function ResultsScreen() {
                 rematchRequesterId={roomData.rematchRequester}
                 currentUserId={myPlayerId}
                 isWinner={isWinner}
+                opponentLeft={calculatedPlayers.some(p => p.id !== myPlayerId && p.left)}
                 onRequest={handleRequestRematch}
-                onAccept={handleAcceptRematch}
+                onAccept={handleRematch}
                 onDecline={handleDeclineRematch}
+                onCancel={handleCancelRematch}
             />
         )}
 
-        {(!isTie || isOnline) && roomData.rematchStatus !== 'requested' && (
+        {/* 🚪 გასასვლელი ყოველთვის ჩანს — რევანშის ლოდინშიც (აქამდე ეკრანზე გაჭედვა შეიძლებოდა) */}
+        {(!isTie || isOnline) && (
             <View style={styles.footer}>
-            <CartoonButton 
-                title="BACK TO MENU" 
-                onPress={handleExit} 
+            <CartoonButton
+                title="BACK TO MENU"
+                onPress={handleExit}
             />
             </View>
         )}

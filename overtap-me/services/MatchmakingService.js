@@ -64,8 +64,10 @@ const MatchmakingService = {
       if (foundRoom) {
         console.log("✅ Match Found! Joining Room:", foundRoom.id);
         try {
-          await RoomService.joinRoom(foundRoom.id, playerName, stats, rank, userId);
-          return foundRoom.id;
+          const playerId = await RoomService.joinRoom(foundRoom.id, playerName, stats, rank, userId);
+          // playerId ვბრუნდება, რომ Cancel/timeout-ის შემთხვევაში გამომძახებელმა
+          // leaveRoom-ით ამოგვშალოს — თორემ მოწინააღმდეგე "მოჩვენების" წინააღმდეგ ითამაშებდა
+          return { roomId: foundRoom.id, playerId };
         } catch (joinError) {
           // ოთახი ჩვენს თვალწინ გაივსო — გადავდივართ ახლის შექმნაზე
           joinWasAttempted = true;
@@ -90,10 +92,10 @@ const MatchmakingService = {
           const olderRoom = await findWaitingRoom(desiredMode, newRoomId, myRoom?.createdAt ?? Infinity);
           if (olderRoom) {
             try {
-              await RoomService.joinRoom(olderRoom.id, playerName, stats, rank, userId);
+              const playerId = await RoomService.joinRoom(olderRoom.id, playerName, stats, rank, userId);
               await RoomService.deleteRoomIfEmpty(newRoomId);
               console.log("🔀 Switched to older waiting room:", olderRoom.id);
-              return olderRoom.id;
+              return { roomId: olderRoom.id, playerId };
             } catch (switchError) {
               console.warn("Switch failed, keeping own room:", switchError.message);
             }
@@ -102,7 +104,7 @@ const MatchmakingService = {
       }
 
       // ლობი თავად შემიყვანს ამ ოთახში (lobby/[id].js იძახებს joinRoom-ს)
-      return newRoomId;
+      return { roomId: newRoomId, playerId: null };
 
     } catch (error) {
       console.error("❌ Matchmaking Fatal Error:", error);

@@ -15,8 +15,8 @@ const RankService = {
       const snapshot = await get(ref(db, `users/${userId}/rank`));
       if (snapshot.exists()) {
         const rank = snapshot.val();
-        // Sync to local just in case
-        await AsyncStorage.setItem(`rank_${userId}`, rank.toString());
+        // Sync to local just in case (fire-and-forget — დისკზე ჩაწერამ პასუხი არ დააყოვნოს)
+        AsyncStorage.setItem(`rank_${userId}`, rank.toString()).catch(() => {});
         return rank;
       }
       
@@ -28,6 +28,18 @@ const RankService = {
       console.warn("Rank Fetch Error, utilizing local fallback:", error);
       const local = await AsyncStorage.getItem(`rank_${userId}`);
       return local ? parseInt(local) : INITIAL_RANK;
+    }
+  },
+
+  // 1.5 Get Rank ONLY if the user really exists in Firebase — ლიდერბორდის "You" რიგისთვის,
+  // რომ ახალბედას გამოგონილი 500 არ ვაჩვენოთ (getRank ყოველთვის fallback-ს აბრუნებს)
+  getRankIfExists: async (userId) => {
+    if (!userId) return null;
+    try {
+      const snapshot = await get(ref(db, `users/${userId}/rank`));
+      return snapshot.exists() ? snapshot.val() : null;
+    } catch (error) {
+      return null;
     }
   },
 
@@ -59,6 +71,40 @@ const RankService = {
       console.error("Rank Update Failed:", error);
       // Optimistic Local Update could happen here, but for now we just log
     }
+  },
+
+  // 2.5 📝 Update user's display name in Firebase — ლიდერბორდი აქედან კითხულობს სახელს,
+  // ამიტომ პროფილში შეცვლისას აქაც უნდა განახლდეს (initializeUser მხოლოდ პირველ შექმნაზე წერს)
+  updateUserName: async (userId, name) => {
+    if (!userId || !name) return;
+    await update(ref(db, `users/${userId}`), { name });
+  },
+
+  // ♻️ MIGRATE — ძველი device-ID-ის ჩანაწერი (rank/name) auth uid-ზე გადმოაქვს ერთხელ.
+  // ძველი ჩანაწერი რჩება (მკაცრი წესებით მისი წაშლა ვეღარ მოხერხდება) — მისაღები დანაკარგია.
+  migrateUser: async (oldUserId, newUserId) => {
+    if (!oldUserId || !newUserId || oldUserId === newUserId) return;
+
+    const newRef = ref(db, `users/${newUserId}`);
+    const [oldSnap, newSnap] = await Promise.all([
+      get(ref(db, `users/${oldUserId}`)),
+      get(newRef),
+    ]);
+    if (!oldSnap.exists() || newSnap.exists()) return; // გადმოსატანი არაფერია ან უკვე მიგრირებულია
+
+    const old = oldSnap.val();
+    const migrated = {
+      rank: typeof old.rank === 'number' ? old.rank : INITIAL_RANK,
+      createdAt: old.createdAt || Date.now(),
+      migratedFrom: oldUserId,
+    };
+    if (old.name) migrated.name = old.name;
+    await update(newRef, migrated);
+
+    // ლოკალური rank-ქეშიც მივაყოლოთ
+    const localRank = await AsyncStorage.getItem(`rank_${oldUserId}`);
+    if (localRank) await AsyncStorage.setItem(`rank_${newUserId}`, localRank);
+    console.log(`♻️ User migrated: ${oldUserId} → ${newUserId}`);
   },
 
   // 3. Initialize User in Firebase (Access from UserService)

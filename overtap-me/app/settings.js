@@ -1,16 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
 import SoundService from '../services/SoundService';
 // [PURCHASES DISABLED - Not available in Georgia]
 // import PremiumService from '../services/PremiumService';
-import { useAlert } from '../context/AlertContext';
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { showAlert } = useAlert();
   const [soundOn, setSoundOn] = useState(true);
   const [musicOn, setMusicOn] = useState(true);
   const [hapticsOn, setHapticsOn] = useState(true);
@@ -19,11 +18,16 @@ export default function SettingsScreen() {
   // const [isPremium, setIsPremium] = useState(false);
 
   useEffect(() => {
-    // Load Audio State
-    setSoundOn(SoundService.soundEnabled);
-    setMusicOn(SoundService.musicEnabled);
-    setHapticsOn(SoundService.hapticsEnabled);
-    
+    // Load Audio State — ჯერ init-ს ველოდებით, თორემ შენახული პარამეტრების ნაცვლად
+    // default-ები (ყველა ON) გამოჩნდება
+    const loadAudioState = async () => {
+      await SoundService.init();
+      setSoundOn(SoundService.soundEnabled);
+      setMusicOn(SoundService.musicEnabled);
+      setHapticsOn(SoundService.hapticsEnabled);
+    };
+    loadAudioState();
+
     // [PURCHASES DISABLED]
     // PremiumService.initIAP();
     // checkPremium();
@@ -163,8 +167,14 @@ export default function SettingsScreen() {
              onPress={() => router.back()}
              style={{ marginTop: 20 }}
           />
-          
-          <Text style={styles.version}>v1.7</Text>
+
+          {/* 📄 Privacy Policy — AdMob-იან აპს მოეთხოვება ხილული ბმული */}
+          <TouchableOpacity onPress={() => Linking.openURL('https://webgrandpa.github.io/Overtap_Me/privacy.html').catch(() => {})}>
+            <Text style={styles.privacyLink}>Privacy Policy</Text>
+          </TouchableOpacity>
+
+          {/* ვერსია app.json-იდან — ხელით განახლება აღარ სჭირდება */}
+          <Text style={styles.version}>v{Constants.expoConfig?.version ?? ''}</Text>
         </View>
       </ScrollView>
     </ScreenWrapper>
@@ -187,5 +197,6 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 18, fontWeight: '900' },
 
   footer: { marginTop: 10, alignItems: 'center', gap: 5 },
+  privacyLink: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontWeight: 'bold', textDecorationLine: 'underline', marginTop: 15 },
   version: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: 'bold', marginTop: 10 },
 });

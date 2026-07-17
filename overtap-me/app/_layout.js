@@ -4,6 +4,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, TitanOne_400Regular } from '@expo-google-fonts/titan-one';
 import { View } from 'react-native';
 import { AlertProvider } from '../context/AlertContext';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { initMonitoring, isMonitoringEnabled, Sentry } from '../services/Monitoring';
+import { AuthService } from '../services/AuthService';
 
 let mobileAds = null;
 let AdsConsent = null;
@@ -15,14 +18,20 @@ try {
   console.log('AdMob not available (Expo Go detected)');
 }
 
+// 🐛 Crash reporting — რაც შეიძლება ადრე, ყველა კომპონენტამდე
+initMonitoring();
+
 SplashScreen.preventAutoHideAsync();
 
-export default function Layout() {
+function Layout() {
   const [fontsLoaded] = useFonts({
     TitanOne_400Regular,
   });
 
   useEffect(() => {
+    // 🔐 ანონიმური ავტორიზაციის გახურება — პირველი ეკრანი მზად რომ დახვდეს
+    AuthService.getUid();
+
     if (!mobileAds) return;
 
     // 🇪🇺 UMP consent (GDPR): EEA/UK მოწყობილობებზე თანხმობის გარეშე AdMob no-fill-ს აბრუნებს.
@@ -57,18 +66,22 @@ export default function Layout() {
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
-      <AlertProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="create" />
-          <Stack.Screen name="join" />
-          <Stack.Screen name="lobby/[id]" />
-          <Stack.Screen name="game/[id]" />
-          <Stack.Screen name="results/[id]" />
-          <Stack.Screen name="settings" />
-          <Stack.Screen name="profile" />
-        </Stack>
-      </AlertProvider>
+      <ErrorBoundary>
+        <AlertProvider>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="join" />
+            <Stack.Screen name="lobby/[id]" />
+            <Stack.Screen name="game/[id]" />
+            <Stack.Screen name="results/[id]" />
+            <Stack.Screen name="settings" />
+            <Stack.Screen name="profile" />
+          </Stack>
+        </AlertProvider>
+      </ErrorBoundary>
     </View>
   );
 }
+
+// Sentry.wrap მხოლოდ მაშინ, როცა DSN ჩასმულია — თორემ ზედმეტი wrapper-ია
+export default isMonitoringEnabled ? Sentry.wrap(Layout) : Layout;

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Animated, TouchableOpacity, Image, Platform } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
@@ -139,7 +140,8 @@ export default function Home() {
       </View>
 
 
-      <Text style={styles.footer}>v1.7</Text>
+      {/* ვერსია app.json-იდან — ხელით განახლება აღარ სჭირდება */}
+      <Text style={styles.footer}>v{Constants.expoConfig?.version ?? ''}</Text>
       
 
       {/* [PURCHASES DISABLED]

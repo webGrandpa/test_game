@@ -4,7 +4,15 @@ import BottomBannerAd from './BottomBannerAd';
 // [PURCHASES DISABLED - Not available in Georgia]
 // import PremiumService from '../services/PremiumService';
 
-export default function ScreenWrapper({ children, style }) {
+// 🎨 თემატური ფონები — variant prop-ი აქამდე იგნორირებული იყო და ყველა ეკრანი ერთნაირი ჩანდა
+const BG_VARIANTS = {
+  home:       require('../assets/images/bg_home.jpeg'),
+  blue:       require('../assets/images/bg_duel.jpeg'),
+  bill_split: require('../assets/images/bg_bill.jpeg'),
+  universal:  require('../assets/images/bg_universal.jpeg'),
+};
+
+export default function ScreenWrapper({ children, style, variant }) {
   // [PURCHASES DISABLED] — ads always show, premium check removed
   // const [isPremium, setIsPremium] = useState(true);
   // useEffect(() => {
@@ -12,7 +20,7 @@ export default function ScreenWrapper({ children, style }) {
   // }, []);
   const isPremium = false;
 
-  const bgSource = require('../assets/images/bg_universal.jpeg');
+  const bgSource = BG_VARIANTS[variant] || BG_VARIANTS.universal;
 
   return (
     <ImageBackground source={bgSource} style={styles.background} resizeMode="cover">

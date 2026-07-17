@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   View,
   Text,
@@ -12,9 +12,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import ScreenWrapper from "../../components/ScreenWrapper";
 import CartoonButton from "../../components/CartoonButton";
 import MatchmakingService from "../../services/MatchmakingService";
+import RoomService from "../../services/RoomService";
 import ModeLoader from "../../components/ModeLoader";
 import { useAlert } from "../../context/AlertContext";
 import ModeCard from "./ui/ModeCard";
+import { raceWithTimeout } from "../../utils/promiseUtils";
+
+const MATCHMAKING_TIMEOUT_MS = 20000;
 
 const MODE_ICONS = {
   online_duel: require("../../assets/images/modes/mode_online_1v1.png"),
@@ -27,21 +31,57 @@ export default function OnlineModeScreen() {
   const { showAlert } = useAlert();
   const [isCreating, setIsCreating] = useState(false);
 
+  // 🛡️ ძებნის იდენტიფიკატორი: Cancel/timeout-ის შემდეგ დაგვიანებული შედეგი იგნორირდება
+  const searchIdRef = useRef(0);
+
   const handleMatchmaking = async () => {
     if (isCreating) return;
     setIsCreating(true);
+    const searchId = ++searchIdRef.current;
+
+    const matchPromise = (async () => {
+      const name = (await AsyncStorage.getItem("userName")) || "Unknown";
+      return MatchmakingService.findOrCreateMatch(name, selectedMode);
+    })();
+
+    // 🧹 გაუქმებულ/გაგვიანებულ ძებნას თავად უნდა მოვუაროთ: თუ ოთახს ჩვენ ვქმნიდით —
+    // ცარიელი წაიშალოს; თუ სხვის ოთახს ვუერთდებოდით — ჩვენი ჩანაწერი ამოვშალოთ,
+    // თორემ მოწინააღმდეგე "მოჩვენების" წინააღმდეგ დაიწყებდა თამაშს
+    const cleanupStaleMatch = (match) => {
+      if (!match) return;
+      if (match.playerId) {
+        RoomService.leaveRoom(match.roomId, match.playerId);
+      } else if (match.roomId) {
+        RoomService.deleteRoomIfEmpty(match.roomId);
+      }
+    };
 
     try {
-      const name = (await AsyncStorage.getItem("userName")) || "Unknown";
-      const roomId = await MatchmakingService.findOrCreateMatch(
-        name,
-        selectedMode
-      );
-      router.replace(`/lobby/${roomId}`);
+      // ⏳ ცუდ ინტერნეტზე უსასრულოდ რომ არ დაეკიდოს
+      const match = await raceWithTimeout(matchPromise, MATCHMAKING_TIMEOUT_MS, "MATCHMAKING_TIMEOUT");
+
+      if (searchIdRef.current !== searchId) {
+        cleanupStaleMatch(match); // მოძებნა გაუქმდა სანამ ველოდებოდით
+        return;
+      }
+      router.replace(`/lobby/${match.roomId}`);
     } catch (error) {
+      // ფონზე მაინც რომ დასრულდეს, ობოლი კვალი არ დარჩეს
+      matchPromise.then(cleanupStaleMatch).catch(() => {});
+      if (searchIdRef.current !== searchId) return; // გაუქმებულია — ალერტი აღარ გვჭირდება
       setIsCreating(false);
-      showAlert("Error", "Could not find a match. Try again.");
+      showAlert(
+        "Error",
+        error.message === "MATCHMAKING_TIMEOUT"
+          ? "Connection is slow. Check your internet and try again."
+          : "Could not find a match. Try again."
+      );
     }
+  };
+
+  const handleCancelSearch = () => {
+    searchIdRef.current += 1; // მიმდინარე ძებნის შედეგი აღარ ჩაითვლება
+    setIsCreating(false);
   };
 
   return (
@@ -110,6 +150,7 @@ export default function OnlineModeScreen() {
         visible={isCreating}
         mode={selectedMode}
         message="SEARCHING FOR OPPONENTS..."
+        onCancel={handleCancelSearch}
       />
     </ScreenWrapper>
   );

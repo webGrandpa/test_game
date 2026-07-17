@@ -71,7 +71,15 @@ export default function GameScreen() {
     const backAction = () => {
       showAlert("Exit Game?", "You will lose your progress!", [
         { text: "Cancel", style: "cancel" },
-        { text: "YES, EXIT", onPress: () => { router.replace('/'); } }
+        { text: "YES, EXIT", onPress: () => {
+          // 🏳️ დანებება: finished+left ეწერება, რომ მოწინააღმდეგის results მაშინვე
+          // დასრულდეს და "Opponent left"-იც დაინახოს — ლოდინში აღარ გაიჭედოს
+          if (playerIdRef.current) {
+            RoomService.markPlayerFinished(id, playerIdRef.current).catch(() => {});
+            RoomService.markPlayerLeft(id, playerIdRef.current);
+          }
+          router.replace('/');
+        } }
       ]);
       return true;
     };
@@ -88,6 +96,10 @@ export default function GameScreen() {
   // 🚨 ეფექტი 2: ოთახის მოსმენა იწყება მხოლოდ მას მერე, რაც playerId გაირკვევა
   useEffect(() => {
     if (!playerId) return;
+
+    // 🔌 თამაშისას გათიშვაზე (კრაში/ინტერნეტი) სერვერი finished+left-ს დაწერს —
+    // მოწინააღმდეგე ლოდინში არ გაიჭედება. მოთამაშეს არ ვშლით, რომ ცხრილი არ დაინგრეს.
+    const cancelGamePresence = RoomService.registerGamePresence(id, playerId);
 
     const unsubscribe = RoomService.listenToRoom(id, (data) => {
         if (data && data.gameMode) {
@@ -113,7 +125,10 @@ export default function GameScreen() {
         }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      cancelGamePresence();
+    };
   }, [playerId, id]);
 
   // Clear emoji automatically

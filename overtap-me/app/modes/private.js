@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import CartoonButton from "../../components/CartoonButton";
 import RoomService from "../../services/RoomService";
 import ModeLoader from "../../components/ModeLoader";
 import { useAlert } from "../../context/AlertContext";
+import { raceWithTimeout } from "../../utils/promiseUtils";
 import SplitOption from "./ui/SplitOption";
 import ModeCard from "./ui/ModeCard";
 
@@ -73,20 +74,44 @@ export default function PrivateModeScreen() {
     }
 
     setIsCreating(true);
+    const createId = ++createIdRef.current;
+
+    const createPromise = RoomService.createRoom(
+      selectedMode,
+      billAmount,
+      finalNote,
+      selectedSplit
+    );
 
     try {
-      // Create Room (finalNote acts as Stake or Title)
-      const roomId = await RoomService.createRoom(
-        selectedMode,
-        billAmount,
-        finalNote,
-        selectedSplit
-      );
+      // ⏳ ცუდ ინტერნეტზე უსასრულოდ რომ არ დაეკიდოს
+      const roomId = await raceWithTimeout(createPromise, 15000, "CREATE_TIMEOUT");
+
+      if (createIdRef.current !== createId) {
+        // შექმნა გაუქმდა — ცარიელი ოთახი გავწმინდოთ
+        if (roomId) RoomService.deleteRoomIfEmpty(roomId);
+        return;
+      }
       router.replace(`/lobby/${roomId}`);
     } catch (error) {
+      createPromise.then((roomId) => roomId && RoomService.deleteRoomIfEmpty(roomId)).catch(() => {});
+      if (createIdRef.current !== createId) return;
       setIsCreating(false);
-      showAlert("Error", "Could not create room.");
+      showAlert(
+        "Error",
+        error.message === "CREATE_TIMEOUT"
+          ? "Connection is slow. Check your internet and try again."
+          : "Could not create room."
+      );
     }
+  };
+
+  // 🛡️ შექმნის იდენტიფიკატორი: Cancel/timeout-ის შემდეგ დაგვიანებული შედეგი იგნორირდება
+  const createIdRef = useRef(0);
+
+  const handleCancelCreate = () => {
+    createIdRef.current += 1;
+    setIsCreating(false);
   };
 
   // 🔄 DYNAMIC TEXT LOGIC
@@ -241,6 +266,7 @@ export default function PrivateModeScreen() {
         visible={isCreating}
         mode={selectedMode}
         message="CREATING ROOM"
+        onCancel={handleCancelCreate}
       />
     </ScreenWrapper>
   );
