@@ -1,13 +1,13 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import CartoonIcon from '../../components/CartoonIcon';
+import { t } from '../../utils/i18n';
 
 export default function VSScreen({ players, playerId, countdown }) {
     // Find me and opponent
     const me = players.find(p => p.id === playerId);
     const opponent = players.find(p => p.id !== playerId); // In Duel, just take the first non-me
 
-    if (!me) return null; // Loading...
 
     return (
         <View style={styles.vsContainer}>
@@ -15,13 +15,13 @@ export default function VSScreen({ players, playerId, countdown }) {
             <View style={styles.vsMatchup}>
                 {/* OPPONENT (Top) */}
                 <View style={styles.vsPlayerTop}>
-                    <CartoonIcon text={opponent ? opponent.name.charAt(0) : '?'} size={70} color="#FF6B6B" />
-                    <Text style={styles.vsName}>{opponent ? opponent.name : "Waiting..."}</Text>
-                    
+                    <CartoonIcon text={opponent?.name ? opponent.name.charAt(0) : '?'} size={70} color="#FF6B6B" />
+                    <Text style={styles.vsName}>{opponent ? opponent.name : t('vs.waiting')}</Text>
+
                     {opponent && (
                         <View style={styles.vsStats}>
                             <Text style={styles.vsRank}>🏆 {opponent.rank || 500}</Text>
-                            <Text style={styles.vsSub}>WIN RATE: {Math.round(((opponent.wins||0)/(opponent.gamesPlayed||1))*100)}%</Text>
+                            <Text style={styles.vsSub}>{t('vs.winRate')}: {Math.round(((opponent.wins||0)/(opponent.gamesPlayed||1))*100)}%</Text>
                         </View>
                     )}
                 </View>
@@ -34,17 +34,17 @@ export default function VSScreen({ players, playerId, countdown }) {
                 {/* ME (Bottom) */}
                 <View style={styles.vsPlayerBottom}>
                     <View style={styles.vsStats}>
-                            <Text style={styles.vsRank}>🏆 {me.rank || 500}</Text>
-                            <Text style={styles.vsSub}>YOU</Text>
+                            <Text style={styles.vsRank}>🏆 {me?.rank || 500}</Text>
+                            <Text style={styles.vsSub}>{t('vs.you')}</Text>
                     </View>
-                    <Text style={styles.vsName}>{me.name}</Text>
-                    <CartoonIcon text={me.name.charAt(0)} size={70} color="#4FACFE" />
+                    <Text style={styles.vsName}>{me?.name || '...'}</Text>
+                    <CartoonIcon text={me?.name ? me.name.charAt(0) : '?'} size={70} color="#4FACFE" />
                 </View>
             </View>
-            
+
             {/* BOTTOM SECTION: COUNTDOWN */}
             <View style={styles.vsFooter}>
-                    <Text style={styles.getReadyLabel}>GET READY!</Text>
+                    <Text style={styles.getReadyLabel}>{t('vs.getReady')}</Text>
                     <Text style={styles.countdownBig}>{countdown}</Text>
             </View>
         </View>

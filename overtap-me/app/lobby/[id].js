@@ -1,51 +1,51 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import CartoonButton from '../../components/CartoonButton';
 import CartoonIcon from '../../components/CartoonIcon';
+import LoadingScreen from '../../components/LoadingScreen';
 import RoomService from '../../services/RoomService';
-import RankService from '../../services/RankService'; // 👈 Import
-import { UserService } from '../../services/UserService'; // 👈 Import
+import RankService from '../../services/RankService';
+import { UserService } from '../../services/UserService';
 import { useAlert } from '../../context/AlertContext';
 import { raceWithTimeout } from '../../utils/promiseUtils';
+import { isOnlineMode, capacityFor } from '../../constants/GameModes';
+import { COLORS, TIMINGS } from '../../constants/theme';
+import { t } from '../../utils/i18n';
 
 export default function LobbyScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const { showAlert } = useAlert();
   const [roomData, setRoomData] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
-  const [myPlayerId, setMyPlayerId] = useState(null); // 🆔 ჩემი player id ოთახში (სახელით შედარება კოლიზიებს იწვევდა)
+  const [myPlayerId, setMyPlayerId] = useState(null); // 🆔 = auth uid (v2 სქემა)
 
   const hasJoinedGame = useRef(false);
   const isSuccessfullyJoined = useRef(false);
-  const autoStartTimerRef = useRef(null); // ⏱️ Ref for delay
+  const autoStartTimerRef = useRef(null);
   const myPlayerIdRef = useRef(null);
   const presenceCancelRef = useRef(null); // 🔌 onDisconnect-ის გაუქმების ფუნქცია
   const cancelledRef = useRef(false);     // 🛑 ეკრანი დაიხურა სანამ join მიდიოდა
   const rejoiningRef = useRef(false);     // 🔁 ავტო-დაბრუნება მიმდინარეობს
 
   // 🔁 ქსელის ციმციმზე onDisconnect-მა შეიძლება ოთახიდან წაგვშალოს, სანამ ლობიში ვსხედვართ —
-  // ხელახლა ვუერთდებით (deviceId-ის dedupe-ის წყალობით უსაფრთხოა)
+  // ხელახლა ვუერთდებით (uid-გასაღების წყალობით იგივე ჩანაწერი აღდგება)
   const rejoinRoom = async () => {
     if (rejoiningRef.current || cancelledRef.current || hasJoinedGame.current) return;
     rejoiningRef.current = true;
     try {
-      const name = await AsyncStorage.getItem('userName') || 'Unknown';
+      const name = await UserService.getUserName();
       const userId = await UserService.getUserId();
       const [rank, stats] = await Promise.all([RankService.getRank(userId), UserService.getLocalStats()]);
-      const newPlayerId = await RoomService.joinRoom(id, name, stats, rank, userId);
-      if (cancelledRef.current) {
-        RoomService.leaveRoom(id, newPlayerId);
+      await RoomService.joinRoom(id, name, stats, rank, userId);
+      // 🛡️ თუ თამაშში უკვე გადავედით, node უნდა დარჩეს! (leaveRoom აქ თამაშს დაანგრევდა)
+      if (cancelledRef.current && !hasJoinedGame.current) {
+        RoomService.leaveRoom(id, userId);
         return;
       }
-      myPlayerIdRef.current = newPlayerId;
-      setMyPlayerId(newPlayerId);
-      await AsyncStorage.setItem('currentUserId', newPlayerId);
-      presenceCancelRef.current = RoomService.registerPresence(id, newPlayerId);
-      console.log('🔁 Rejoined room after disconnect cleanup');
+      if (cancelledRef.current) return;
+      presenceCancelRef.current = RoomService.registerPresence(id, userId);
     } catch (error) {
       console.warn('Rejoin failed:', error);
     } finally {
@@ -60,83 +60,77 @@ export default function LobbyScreen() {
       if (!id) return;
 
       try {
-        const name = await AsyncStorage.getItem('userName') || 'Unknown';
-        setCurrentUser(name);
+        const name = await UserService.getUserName();
 
-        // 1. Fetch Rank + Local Stats (პარალელურად — ერთმანეთზე არ არიან დამოკიდებული)
         const userId = await UserService.getUserId();
         const [rank, stats] = await Promise.all([
           RankService.getRank(userId),
-          UserService.getLocalStats(), // 📊 რეალური wins/gamesPlayed (0%-ის მაგივრად)
+          UserService.getLocalStats(),
         ]);
 
-        // 2. Join Room (Pass Rank + Stats + deviceId) — ⏳ timeout-ით, რომ "Connecting..."
-        // ცუდ ინტერნეტზე უსასრულო არ გახდეს
-        const newPlayerId = await raceWithTimeout(
+        // ⏳ timeout-ით, რომ "Connecting..." ცუდ ინტერნეტზე უსასრულო არ გახდეს
+        await raceWithTimeout(
           RoomService.joinRoom(id, name, stats, rank, userId),
-          15000,
+          TIMINGS.NETWORK_TIMEOUT_MS,
           'JOIN_TIMEOUT'
         );
 
-        // 🛑 სანამ join მთავრდებოდა, მომხმარებელი გავიდა (back) — ჩანაწერი მაშინვე წაიშალოს,
-        // თორემ მოჩვენებად დარჩებოდა და listener-იც გაჟონავდა
+        // 🛑 სანამ join მთავრდებოდა, მომხმარებელი გავიდა — ჩანაწერი მაშინვე იშლება
         if (cancelledRef.current) {
-          RoomService.leaveRoom(id, newPlayerId);
+          RoomService.leaveRoom(id, userId);
           return;
         }
 
         isSuccessfullyJoined.current = true;
-        myPlayerIdRef.current = newPlayerId;
-        setMyPlayerId(newPlayerId);
-        await AsyncStorage.setItem('currentUserId', newPlayerId);
+        myPlayerIdRef.current = userId;
+        setMyPlayerId(userId);
 
-        // 🔌 კავშირის გაწყვეტისას (კრაში/ინტერნეტი) სერვერი თვითონ წაგვშლის ოთახიდან —
-        // მოწინააღმდეგე "მოჩვენება"-მოთამაშეს ვეღარ დაინახავს
-        presenceCancelRef.current = RoomService.registerPresence(id, newPlayerId);
+        // 🔌 გათიშვისას სერვერი თვითონ წაგვშლის — მოწინააღმდეგე მოჩვენებას ვეღარ ნახავს
+        presenceCancelRef.current = RoomService.registerPresence(id, userId);
 
-        // 3. Listen to updates
+        // 🎧 Listen to updates
         unsubscribe = RoomService.listenToRoom(id, (data) => {
           if (hasJoinedGame.current) return;
 
           if (data) {
             setRoomData(data);
 
-            // 🔁 ჩვენი ჩანაწერი გაქრა (onDisconnect-მა წაშალა ქსელის ციმციმზე)? დავბრუნდეთ.
-            if (
-              isSuccessfullyJoined.current &&
-              data.status === 'waiting' &&
-              data.players &&
-              !data.players.some(p => p.id === myPlayerIdRef.current)
-            ) {
+            const amIPresent = data.players?.some(p => p.id === myPlayerIdRef.current);
+
+            // 🔁 ჩვენი ჩანაწერი გაქრა (onDisconnect-მა წაშალა)? დავბრუნდეთ.
+            if (isSuccessfullyJoined.current && data.status === 'waiting' && data.players && !amIPresent) {
               rejoinRoom();
             }
 
-            // 🤖 AUTO-START LOGIC (For Online Modes Only)
-            const playerCount = data.players ? data.players.length : 0;
-            const amIHost = data.players && data.players.length > 0 && data.players[0].id === newPlayerId;
-            const isOnline = data.gameMode?.startsWith('online');
+            // 🤖 AUTO-START — მხოლოდ აქტიური (left-ის გარეშე) მოთამაშეები ითვლება,
+            // თორემ ძველი "წასული" ჩანაწერი მოჩვენებასთან თამაშს დაიწყებდა
+            const activePlayers = (data.players || []).filter(p => !p.left);
+            const playerCount = activePlayers.length;
+            const amIHost = activePlayers.length > 0 && activePlayers[0].id === myPlayerIdRef.current;
+            const online = isOnlineMode(data.gameMode);
 
-            // Define thresholds
-            const requiredPlayers = data.gameMode === 'online_royale' ? 5 : 2;
-
-            // Only the host triggers the start to prevent double-writes
-            if (isOnline && data.status === 'waiting' && amIHost) {
-               if (playerCount >= requiredPlayers) {
-                 // 🛑 DELAY START by 1.5s
-                 if (!autoStartTimerRef.current) {
-                     console.log("🤖 Room Full. Starting in 1.5s...");
-                     autoStartTimerRef.current = setTimeout(() => {
-                         RoomService.updateRoomStatus(id, 'playing');
-                     }, 1500);
-                 }
-               }
+            // 🔧 onDisconnect-ის წაშლა playerCount-ს ვერ აკლებს — ჰოსტი ასწორებს
+            if (amIHost && typeof data.playerCount === 'number' && data.playerCount !== (data.players || []).length) {
+              RoomService.reconcilePlayerCount(id, (data.players || []).length);
             }
 
-            // 🚀 NAVIGATE TO GAME
-            if (data.status === 'playing' && isSuccessfullyJoined.current) {
+            if (online && data.status === 'waiting' && amIHost) {
+              if (playerCount >= capacityFor(data.gameMode) && !autoStartTimerRef.current) {
+                autoStartTimerRef.current = setTimeout(() => {
+                  RoomService.updateRoomStatus(id, 'playing');
+                }, TIMINGS.AUTOSTART_DELAY_MS);
+              } else if (playerCount < capacityFor(data.gameMode) && autoStartTimerRef.current) {
+                // ⏹️ მოწინააღმდეგე გავიდა სანამ თაიმერი ითვლიდა — გაშვება გაუქმდეს
+                clearTimeout(autoStartTimerRef.current);
+                autoStartTimerRef.current = null;
+              }
+            }
+
+            // 🚀 NAVIGATE TO GAME — მხოლოდ თუ ჩვენც ოთახში ვართ (თორემ სხვის თამაშში შევიჭრებოდით)
+            if (data.status === 'playing' && isSuccessfullyJoined.current && amIPresent) {
               hasJoinedGame.current = true;
               if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
-              // თამაშისას presence ითიშება — ქსელის წამიერმა წყვეტამ მოთამაშე რომ არ წაშალოს
+              // თამაშისას ლობის presence ითიშება — თამაშს საკუთარი აქვს
               if (presenceCancelRef.current) {
                 presenceCancelRef.current();
                 presenceCancelRef.current = null;
@@ -147,22 +141,25 @@ export default function LobbyScreen() {
         });
 
       } catch (error) {
-        if (cancelledRef.current) return; // ეკრანი უკვე დახურულია — ალერტი აღარ გვჭირდება
-        console.error("Join Error:", error);
+        if (cancelledRef.current) return; // ეკრანი უკვე დახურულია
+        console.error('Join Error:', error);
 
-        let title = "Access Denied";
-        let message = error.message || "Could not join room.";
+        let title = t('lobby.accessDenied');
+        let message = error.message || t('lobby.joinFailed');
 
-        // 🛑 Handle Specific 404 Error
-        if (message.includes("does not exist") || message.includes("not found")) {
-            title = "Room Not Found";
-            message = "Check the room code and try again.";
+        if (message === 'ROOM_NOT_FOUND' || message.includes('does not exist')) {
+          title = t('lobby.roomNotFound');
+          message = t('lobby.roomNotFoundMsg');
+        } else if (message === 'ROOM_FULL') {
+          message = t('lobby.roomFull');
+        } else if (message === 'GAME_IN_PROGRESS') {
+          message = t('lobby.gameInProgress');
         } else if (message === 'JOIN_TIMEOUT') {
-            title = "Connection Problem";
-            message = "Could not reach the server. Check your internet and try again.";
+          title = t('lobby.connectionProblem');
+          message = t('lobby.connectionProblemMsg');
         }
 
-        showAlert(title, message, [{ text: "OK", onPress: () => router.replace('/') }]);
+        showAlert(title, message, [{ text: t('common.ok'), onPress: () => router.replace('/') }]);
       }
     };
 
@@ -172,13 +169,14 @@ export default function LobbyScreen() {
       cancelledRef.current = true;
       if (unsubscribe) unsubscribe();
       if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
-      // ლობიდან თამაშში გადაუსვლელად გასვლა (LEAVE, back, ა.შ.) = ოთახის დატოვება.
-      // ⚠️ presence აქ განზრახ არ უქმდება: leaveRoom-ის remove რომ ვერ მიაღწიოს
-      // (მაგ. აპი მაშინვე დაიხურა), armed onDisconnect სერვერზე სარეზერვო გამწმენდია.
+      // ლობიდან თამაშში გადაუსვლელად გასვლა = ოთახის დატოვება.
+      // ⚠️ presence განზრახ არ უქმდება: leaveRoom-ის remove რომ ვერ მიაღწიოს,
+      // armed onDisconnect სერვერზე სარეზერვო გამწმენდია.
       if (!hasJoinedGame.current && isSuccessfullyJoined.current && myPlayerIdRef.current) {
         RoomService.leaveRoom(id, myPlayerIdRef.current);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- id-ზე remount საკმარისია; დანარჩენი ref-ებია
   }, [id]);
 
   const handleStartGame = async () => {
@@ -187,64 +185,59 @@ export default function LobbyScreen() {
   };
 
   const handleLeaveRoom = () => {
-    // ოთახიდან წაშლას unmount cleanup აკეთებს (ზემოთ) — აქ მხოლოდ ნავიგაციაა
+    // ოთახიდან წაშლას unmount cleanup აკეთებს — აქ მხოლოდ ნავიგაციაა
     router.replace('/');
   };
 
   const getWinRate = (wins, games) => {
-    if (!games || games === 0) return "—"; // ახალბედას "0%" ნაცვლად ნეიტრალური ტირე
-    const rate = Math.round((wins / games) * 100);
-    return `${rate}%`;
+    if (!games || games === 0) return '—'; // ახალბედას "0%" ნაცვლად ნეიტრალური ტირე
+    return `${Math.round((wins / games) * 100)}%`;
   };
 
   // 🔄 LOADING STATE
-  if (!roomData) return (
-    <ScreenWrapper style={styles.center}>
-      <ActivityIndicator size="large" color="#fff" />
-      <Text style={styles.loadingText}>Connecting...</Text>
-    </ScreenWrapper>
-  );
-
-  // 🧠 DERIVED STATE — id-ით და არა სახელით (ერთნაირი სახელები host-ს ვერ არევენ)
-  const isHost = roomData.players && roomData.players.length > 0 && roomData.players[0].id === myPlayerId;
-  const isOnline = roomData.gameMode?.startsWith('online');
-  const playerCount = roomData.players.length;
-  const maxPlayers = roomData.gameMode === 'online_royale' ? 5 : 2;
-
-  // 🎨 DYNAMIC TEXT
-  let statusText = "WAITING FOR HOST...";
-  if (isOnline) {
-    statusText = `SEARCHING... (${playerCount}/${maxPlayers})`;
-    if (playerCount >= maxPlayers) statusText = "STARTING GAME...";
-  } else if (isHost) {
-    statusText = "WAITING FOR PLAYERS...";
+  if (!roomData) {
+    return <LoadingScreen message={t('lobby.connecting')} />;
   }
 
-  // 🛡️ BUTTON LOGIC: Only show Start Button for PRIVATE rooms where I am HOST
-  const showStartButton = isHost && !isOnline;
+  // 🧠 DERIVED STATE
+  const isHost = roomData.players?.length > 0 && roomData.players[0].id === myPlayerId;
+  const online = isOnlineMode(roomData.gameMode);
+  const playerCount = roomData.players.length;
+  const maxPlayers = capacityFor(roomData.gameMode);
+
+  let statusText = t('lobby.waitingHost');
+  if (online) {
+    statusText = playerCount >= maxPlayers
+      ? t('lobby.startingGame')
+      : t('lobby.searching', { count: playerCount, max: maxPlayers });
+  } else if (isHost) {
+    statusText = t('lobby.waitingPlayers');
+  }
+
+  const showStartButton = isHost && !online;
 
   return (
     <ScreenWrapper style={styles.container}>
-      
+
       {/* HEADER */}
       <View style={styles.header}>
         <Text style={styles.roomCodeLabel}>
-          {isOnline ? "MATCHMAKING" : "ROOM CODE"}
+          {online ? t('lobby.matchmaking') : t('lobby.roomCode')}
         </Text>
         <Text style={styles.roomCode}>{id}</Text>
-        
+
         {roomData.gameMode === 'bill_split' && roomData.totalBill && (
           <View style={styles.billBadge}>
-            <Text style={styles.billText}>💰 BILL: ${roomData.totalBill}</Text>
+            <Text style={styles.billText}>💰 {t('lobby.bill')}: ${roomData.totalBill}</Text>
           </View>
         )}
       </View>
 
-      <Text style={styles.label}>PLAYERS ({playerCount})</Text>
-      
+      <Text style={styles.label}>{t('lobby.players')} ({playerCount})</Text>
+
       {/* PLAYER LIST */}
       <FlatList
-        data={roomData.players}
+        data={roomData.players.filter(p => !p.left)}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         renderItem={({ item, index }) => {
@@ -252,36 +245,36 @@ export default function LobbyScreen() {
           const hasGames = winRate !== '—';
           const isMe = item.id === myPlayerId;
           const displayName = item.name || 'Player'; // 🛡️ დაზიანებული ჩანაწერი რომ არ დაქრაშოს
-          const playerRank = item.rank !== undefined ? item.rank : "---";
 
           return (
             <View style={[styles.playerCard, isMe && styles.myCard]}>
               <View style={styles.leftSection}>
                 <View style={{ marginRight: 12 }}>
-                    <CartoonIcon
-                        text={displayName.charAt(0)}
-                        size={45}
-                        color={isMe ? "#4CD964" : (index === 0 ? "#FFD700" : "#4FACFE")}
-                    />
+                  <CartoonIcon
+                    text={displayName.charAt(0)}
+                    size={45}
+                    color={isMe ? COLORS.green : (index === 0 ? COLORS.gold : COLORS.blue)}
+                  />
                 </View>
                 <View>
-                    <View style={{flexDirection:'row', alignItems:'center'}}>
-                        {index === 0 && <Text style={styles.crown}>👑</Text>}
-                        <Text style={styles.playerName}>{displayName}</Text>
-                        {isMe && <Text style={styles.youTag}>(YOU)</Text>}
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {index === 0 && <Text style={styles.crown}>👑</Text>}
+                    <Text style={styles.playerName}>{displayName}</Text>
+                    {isMe && <Text style={styles.youTag}>{t('lobby.youTag')}</Text>}
+                  </View>
+                  {/* 🏆 RANK + WINRATE */}
+                  <View style={styles.statsRow}>
+                    <View style={styles.rankBadge}>
+                      <Text style={styles.rankLabel}>{t('lobby.rank')}</Text>
+                      <Text style={styles.rankValue}>{item.rank !== undefined ? item.rank : '---'}</Text>
                     </View>
-                    {/* 🏆 NEW: RANK + WINRATE */}
-                    <View style={styles.statsRow}>
-                         <View style={styles.rankBadge}>
-                            <Text style={styles.rankLabel}>RANK</Text>
-                            <Text style={styles.rankValue}>{playerRank}</Text>
-                         </View>
-                         <View style={styles.winRateContainer}>
-                            <Text style={styles.winRateLabel}>WIN RATE</Text>
-                            {/* ახალბედას '—' ნაცრისფრად — 0% ნარინჯისფერი "ცუდ მოთამაშედ" იკითხებოდა */}
-                            <Text style={[styles.winRateValue, { color: !hasGames ? '#999' : (parseInt(winRate) >= 50 ? '#4CD964' : '#FFA500') }]}>{winRate}</Text>
-                         </View>
+                    <View style={styles.winRateContainer}>
+                      <Text style={styles.winRateLabel}>{t('lobby.winRate')}</Text>
+                      <Text style={[styles.winRateValue, { color: !hasGames ? COLORS.textFaint : (parseInt(winRate, 10) >= 50 ? COLORS.green : COLORS.orange) }]}>
+                        {winRate}
+                      </Text>
                     </View>
+                  </View>
                 </View>
               </View>
             </View>
@@ -291,25 +284,22 @@ export default function LobbyScreen() {
 
       {/* FOOTER */}
       <View style={styles.footer}>
-        
-        {/* 1. START BUTTON (Private Host Only) */}
         {showStartButton && (
-          <CartoonButton title="START GAME" onPress={handleStartGame} />
+          <CartoonButton title={t('lobby.startGame')} onPress={handleStartGame} />
         )}
 
-        {/* 2. WAITING STATUS (Everyone Else + Online Modes) */}
         {!showStartButton && (
           <View style={styles.waitingBadge}>
-            <ActivityIndicator color="white" style={{ marginRight: 10 }} />
+            <ActivityIndicator color={COLORS.white} style={{ marginRight: 10 }} />
             <Text style={styles.waitingText}>{statusText}</Text>
           </View>
         )}
 
         <View style={{ marginTop: 15 }}>
-          <CartoonButton 
-            title="LEAVE ROOM" 
-            variant="secondary" 
-            onPress={handleLeaveRoom} 
+          <CartoonButton
+            title={t('lobby.leaveRoom')}
+            variant="secondary"
+            onPress={handleLeaveRoom}
             style={{ height: 50 }}
             textStyle={{ fontSize: 16 }}
           />
@@ -321,43 +311,41 @@ export default function LobbyScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: { alignItems: 'center', marginTop: 40, marginBottom: 30 },
-  roomCodeLabel: { color: 'white', fontSize: 16, opacity: 0.8 },
-  roomCode: { color: '#FFD700', fontSize: 60, fontWeight: '900', letterSpacing: 5 },
-  
-  billBadge: { backgroundColor: '#FFD700', paddingHorizontal: 15, paddingVertical: 5, borderRadius: 15, marginTop: 10 },
-  billText: { fontWeight: '900', color: '#333', fontSize: 16 },
+  roomCodeLabel: { color: COLORS.white, fontSize: 16, opacity: 0.8 },
+  roomCode: { color: COLORS.gold, fontSize: 60, fontWeight: '900', letterSpacing: 5 },
 
-  label: { color: 'white', fontSize: 18, fontWeight: 'bold', marginBottom: 10 },
+  billBadge: { backgroundColor: COLORS.gold, paddingHorizontal: 15, paddingVertical: 5, borderRadius: 15, marginTop: 10 },
+  billText: { fontWeight: '900', color: COLORS.text, fontSize: 16 },
+
+  label: { color: COLORS.white, fontSize: 18, fontWeight: 'bold', marginBottom: 10 },
   list: { gap: 10, paddingBottom: 20 },
-  
-  playerCard: { 
-    backgroundColor: 'white', padding: 10, borderRadius: 20, 
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', 
+
+  playerCard: {
+    backgroundColor: COLORS.white, padding: 10, borderRadius: 20,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     marginBottom: 8,
-    shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.1, elevation: 2
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, elevation: 2
   },
-  myCard: { borderWidth: 2, borderColor: '#4CD964' }, 
+  myCard: { borderWidth: 2, borderColor: COLORS.green },
 
   leftSection: { flexDirection: 'row', alignItems: 'center' },
-  
+
   crown: { fontSize: 14, marginRight: 5 },
-  playerName: { fontSize: 18, fontWeight: '900', color: '#333' },
-  youTag: { color: '#4CD964', fontWeight: 'bold', fontSize: 12, marginLeft: 5 },
+  playerName: { fontSize: 18, fontWeight: '900', color: COLORS.text },
+  youTag: { color: COLORS.green, fontWeight: 'bold', fontSize: 12, marginLeft: 5 },
 
   statsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 10 },
-  
-  rankBadge: { backgroundColor: '#F0F0F0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, alignItems:'center' },
-  rankLabel: { fontSize: 8, color: '#999', fontWeight: 'bold' },
-  rankValue: { fontSize: 12, fontWeight: '900', color: '#333' },
+
+  rankBadge: { backgroundColor: COLORS.badgeBg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, alignItems: 'center' },
+  rankLabel: { fontSize: 8, color: COLORS.textFaint, fontWeight: 'bold' },
+  rankValue: { fontSize: 12, fontWeight: '900', color: COLORS.text },
 
   winRateContainer: { alignItems: 'center' },
-  winRateLabel: { fontSize: 8, color: '#888', fontWeight: 'bold' },
+  winRateLabel: { fontSize: 8, color: COLORS.textMuted, fontWeight: 'bold' },
   winRateValue: { fontSize: 12, fontWeight: '900' },
-  
+
   footer: { marginTop: 20, marginBottom: 40 },
-  waitingBadge: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.2)', padding: 15, borderRadius: 15 },
-  waitingText: { color: 'white', fontSize: 16, fontWeight: '600', fontStyle: 'italic', textTransform: 'uppercase' },
-  loadingText: { color: 'white', marginTop: 10, fontSize: 18 }
+  waitingBadge: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.cardBg, padding: 15, borderRadius: 15 },
+  waitingText: { color: COLORS.white, fontSize: 16, fontWeight: '600', fontStyle: 'italic', textTransform: 'uppercase' },
 });

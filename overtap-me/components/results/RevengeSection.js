@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import CartoonButton from '../CartoonButton';
+import { t } from '../../utils/i18n';
 
 export default function RevengeSection({
     rematchStatus,
@@ -18,7 +19,7 @@ export default function RevengeSection({
     if (opponentLeft) {
         return (
             <View style={styles.card}>
-                <Text style={styles.text}>Opponent left the game 🚪</Text>
+                <Text style={styles.text}>{t('results.opponentLeft')}</Text>
             </View>
         );
     }
@@ -28,7 +29,7 @@ export default function RevengeSection({
     if (rematchStatus === 'declined' && rematchRequesterId === currentUserId) {
         return (
             <View style={styles.card}>
-                <Text style={styles.text}>Opponent declined the rematch 😔</Text>
+                <Text style={styles.text}>{t('results.opponentDeclined')}</Text>
             </View>
         );
     }
@@ -40,7 +41,7 @@ export default function RevengeSection({
             return (
                 <View style={styles.container}>
                     <CartoonButton
-                        title="⚔️ REVENGE"
+                        title={t('results.revenge')}
                         variant="primary"
                         onPress={onRequest}
                         style={styles.fullBtn}
@@ -59,9 +60,9 @@ export default function RevengeSection({
         return (
             <View style={styles.card}>
                 <ActivityIndicator color="white" />
-                <Text style={styles.text}>Waiting for opponent...</Text>
+                <Text style={styles.text}>{t('results.waitingOpponent')}</Text>
                 <TouchableOpacity onPress={onCancel}>
-                    <Text style={styles.cancelText}>CANCEL</Text>
+                    <Text style={styles.cancelText}>{t('results.cancelRequest')}</Text>
                 </TouchableOpacity>
             </View>
         );
@@ -70,11 +71,11 @@ export default function RevengeSection({
     // B. I am the Recipient (Opponent) -> Show Challenge
     return (
         <View style={styles.card}>
-            <Text style={styles.title}>⚔️ CHALLENGE!</Text>
-            <Text style={styles.text}>Opponent wants REVENGE!</Text>
+            <Text style={styles.title}>{t('results.challenge')}</Text>
+            <Text style={styles.text}>{t('results.wantsRevenge')}</Text>
             <View style={styles.btnGroup}>
-                <CartoonButton title="ACCEPT" variant="success" onPress={onAccept} style={styles.halfBtn} />
-                <CartoonButton title="DECLINE" variant="danger" onPress={onDecline} style={styles.halfBtn} />
+                <CartoonButton title={t('results.accept')} variant="success" onPress={onAccept} style={styles.halfBtn} />
+                <CartoonButton title={t('results.decline')} variant="danger" onPress={onDecline} style={styles.halfBtn} />
             </View>
         </View>
     );

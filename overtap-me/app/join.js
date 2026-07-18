@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Keyboard } from 'react-native';
+import { View, StyleSheet, TextInput, Keyboard } from 'react-native';
 import { useRouter } from 'expo-router';
 import ScreenWrapper from '../components/ScreenWrapper';
 import CartoonButton from '../components/CartoonButton';
+import ScreenTitle from '../components/ScreenTitle';
+import BackToMenuButton from '../components/BackToMenuButton';
 import { useAlert } from '../context/AlertContext';
+import { COLORS, FONTS } from '../constants/theme';
+import { t } from '../utils/i18n';
+
+const ROOM_CODE_LENGTH = 4;
 
 export default function JoinRoom() {
   const router = useRouter();
@@ -13,39 +19,31 @@ export default function JoinRoom() {
   const handleJoin = () => {
     Keyboard.dismiss();
 
-    if (!roomCode || roomCode.length < 4) {
-      showAlert("Invalid Code", "Please enter a 4-digit room code.");
+    if (!roomCode || roomCode.length < ROOM_CODE_LENGTH) {
+      showAlert(t('join.missingCode'), t('join.missingCodeMsg'));
       return;
     }
-    const cleanCode = roomCode.toUpperCase().trim();
-    router.push(`/lobby/${cleanCode}`);
+    router.push(`/lobby/${roomCode.toUpperCase().trim()}`);
   };
 
   return (
     <ScreenWrapper style={styles.container} variant="home">
-      <Text style={styles.title}>ENTER CODE</Text>
-      
+      <ScreenTitle size={32} style={styles.title}>{t('join.title')}</ScreenTitle>
+
       <TextInput
         style={styles.input}
-        placeholder="ABCD"
+        placeholder={t('join.placeholder')}
         placeholderTextColor="#ccc"
         autoCapitalize="characters"
-        maxLength={4}
+        maxLength={ROOM_CODE_LENGTH}
         value={roomCode}
         onChangeText={setRoomCode}
+        accessibilityLabel={t('join.subtitle')}
       />
 
       <View style={styles.footer}>
-        <CartoonButton title="JOIN GAME" onPress={handleJoin} />
-        
-        {/* 👇 BACK BUTTON REDESIGNED */}
-        <CartoonButton 
-          title="BACK TO MENU" 
-          variant="danger" 
-          onPress={() => router.back()} 
-          style={{ marginTop: 20 }}
-          textStyle={{ fontSize: 14 }}
-        />
+        <CartoonButton title={t('join.joinButton')} onPress={handleJoin} />
+        <BackToMenuButton variant="button" style={{ marginTop: 20 }} />
       </View>
     </ScreenWrapper>
   );
@@ -53,23 +51,16 @@ export default function JoinRoom() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  
-  title: { 
-    fontFamily: 'TitanOne_400Regular', 
-    fontSize: 32, 
-    color: 'white', 
-    marginBottom: 20,
-    textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: {width: 2, height: 2}, textShadowRadius: 5
-  },
-  
+  title: { marginBottom: 20 },
+
   input: {
-    backgroundColor: 'white', width: 200, height: 80,
+    backgroundColor: COLORS.white, width: 200, height: 80,
     borderRadius: 20, textAlign: 'center',
     fontSize: 40, fontWeight: 'bold', letterSpacing: 5,
-    marginBottom: 40, color: '#333',
-    borderWidth: 4, borderColor: '#FFD700',
-    fontFamily: 'TitanOne_400Regular'
+    marginBottom: 40, color: COLORS.text,
+    borderWidth: 4, borderColor: COLORS.gold,
+    fontFamily: FONTS.title
   },
-  
+
   footer: { width: '100%', maxWidth: 300, alignItems: 'center' },
 });

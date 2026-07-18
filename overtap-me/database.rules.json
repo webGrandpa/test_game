@@ -2,26 +2,59 @@
   "rules": {
     ".read": false,
     ".write": false,
-
     "rooms": {
       ".read": true,
-      ".indexOn": ["createdAt"],
+      ".indexOn": [
+        "createdAt"
+      ],
       "$roomId": {
-        ".write": true,
+        "id": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())",
+          ".validate": "newData.isString() && newData.val().length <= 8"
+        },
         "status": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())",
           ".validate": "newData.isString() && (newData.val() === 'waiting' || newData.val() === 'playing' || newData.val() === 'finished')"
         },
         "gameMode": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())",
           ".validate": "newData.isString() && newData.val().length <= 30"
         },
+        "totalBill": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())"
+        },
         "customStake": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())",
           ".validate": "newData.isString() && newData.val().length <= 200"
         },
+        "splitMethod": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())",
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "rematchStatus": {
+          ".write": "auth != null",
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "rematchRequester": {
+          ".write": "auth != null",
+          ".validate": "newData.isString() && newData.val().length <= 128"
+        },
         "createdAt": {
+          ".write": "auth != null && (newData.exists() || !data.parent().child('players').exists())",
           ".validate": "newData.isNumber()"
         },
+        "tieResolution": {
+          ".write": "auth != null",
+          "winnerId": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "reason": {
+            ".validate": "newData.isString() && newData.val().length <= 30"
+          }
+        },
         "players": {
-          "$playerId": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
             "name": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"
             },
@@ -42,17 +75,35 @@
             },
             "finished": {
               ".validate": "newData.isBoolean()"
+            },
+            "left": {
+              ".validate": "newData.isBoolean()"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $uid"
             }
           }
+        },
+        "playerCount": {
+          ".write": "auth != null",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+        },
+        "rematchRoomId": {
+          ".write": "auth != null",
+          ".validate": "newData.isString() && newData.val().length <= 8"
         }
       }
     },
-
     "users": {
       ".read": true,
-      ".indexOn": ["rank"],
+      ".indexOn": [
+        "rank"
+      ],
       "$userId": {
-        ".write": true,
+        ".write": "auth != null && auth.uid === $userId",
         "name": {
           ".validate": "newData.isString() && newData.val().length <= 30"
         },
@@ -61,6 +112,9 @@
         },
         "createdAt": {
           ".validate": "newData.isNumber()"
+        },
+        "migratedFrom": {
+          ".validate": "newData.isString()"
         }
       }
     }

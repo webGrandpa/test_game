@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Modal, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, Modal, StyleSheet } from 'react-native';
 import CartoonButton from './CartoonButton';
+import { t } from '../utils/i18n';
 
 export default function CustomAlert({ visible, title, message, buttons = [], onClose }) {
   if (!visible) return null;
@@ -45,7 +46,7 @@ export default function CustomAlert({ visible, title, message, buttons = [], onC
                 />
               ))
             ) : (
-              <CartoonButton title="OK" onPress={onClose} />
+              <CartoonButton title={t('common.ok')} onPress={onClose} />
             )}
           </View>
         </View>

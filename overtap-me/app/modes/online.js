@@ -3,12 +3,9 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
-  Image,
   ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import ScreenWrapper from "../../components/ScreenWrapper";
 import CartoonButton from "../../components/CartoonButton";
 import MatchmakingService from "../../services/MatchmakingService";
@@ -16,9 +13,11 @@ import RoomService from "../../services/RoomService";
 import ModeLoader from "../../components/ModeLoader";
 import { useAlert } from "../../context/AlertContext";
 import ModeCard from "./ui/ModeCard";
+import BackToMenuButton from "../../components/BackToMenuButton";
+import { UserService } from "../../services/UserService";
 import { raceWithTimeout } from "../../utils/promiseUtils";
-
-const MATCHMAKING_TIMEOUT_MS = 20000;
+import { TIMINGS } from "../../constants/theme";
+import { t } from "../../utils/i18n";
 
 const MODE_ICONS = {
   online_duel: require("../../assets/images/modes/mode_online_1v1.png"),
@@ -40,7 +39,7 @@ export default function OnlineModeScreen() {
     const searchId = ++searchIdRef.current;
 
     const matchPromise = (async () => {
-      const name = (await AsyncStorage.getItem("userName")) || "Unknown";
+      const name = await UserService.getUserName();
       return MatchmakingService.findOrCreateMatch(name, selectedMode);
     })();
 
@@ -58,7 +57,7 @@ export default function OnlineModeScreen() {
 
     try {
       // ⏳ ცუდ ინტერნეტზე უსასრულოდ რომ არ დაეკიდოს
-      const match = await raceWithTimeout(matchPromise, MATCHMAKING_TIMEOUT_MS, "MATCHMAKING_TIMEOUT");
+      const match = await raceWithTimeout(matchPromise, TIMINGS.MATCHMAKING_TIMEOUT_MS, "MATCHMAKING_TIMEOUT");
 
       if (searchIdRef.current !== searchId) {
         cleanupStaleMatch(match); // მოძებნა გაუქმდა სანამ ველოდებოდით
@@ -71,10 +70,10 @@ export default function OnlineModeScreen() {
       if (searchIdRef.current !== searchId) return; // გაუქმებულია — ალერტი აღარ გვჭირდება
       setIsCreating(false);
       showAlert(
-        "Error",
+        t('common.error'),
         error.message === "MATCHMAKING_TIMEOUT"
-          ? "Connection is slow. Check your internet and try again."
-          : "Could not find a match. Try again."
+          ? t('common.connectionSlow')
+          : t('modes.matchmakingFailed')
       );
     }
   };
@@ -90,25 +89,25 @@ export default function OnlineModeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.headerTitle}>ONLINE ARENA</Text>
+        <Text style={styles.headerTitle}>{t('modes.onlineTitle')}</Text>
 
         {/* 1. SELECTION CARDS */}
         <View style={styles.glassContainer}>
-          <Text style={styles.sectionLabel}>SELECT COMPETITION</Text>
+          <Text style={styles.sectionLabel}>{t('modes.selectCompetition')}</Text>
           <View style={styles.grid}>
             <ModeCard
               mode="online_duel"
-              title="1 vs 1"
+              title={t('modes.duel1v1')}
               icon={MODE_ICONS.online_duel}
-              subtitle="Ranked Match"
+              subtitle={t('modes.rankedMatch')}
               selectedMode={selectedMode}
               onSelect={setSelectedMode}
             />
             <ModeCard
               mode="online_royale"
-              title="ROYALE"
+              title={t('modes.royale')}
               icon={MODE_ICONS.online_royale}
-              subtitle="5 Players"
+              subtitle={t('modes.royalePlayers')}
               selectedMode={selectedMode}
               onSelect={setSelectedMode}
             />
@@ -118,38 +117,31 @@ export default function OnlineModeScreen() {
         {/* 2. INFO TEXT */}
         <View style={styles.infoBox}>
           <Text style={styles.infoTitle}>
-            {selectedMode === "online_duel" ? "RANKED DUEL" : "BATTLE ROYALE"}
+            {selectedMode === "online_duel" ? t('modes.rankedDuel') : t('modes.battleRoyale')}
           </Text>
           <Text style={styles.infoText}>
             {selectedMode === "online_duel"
-              ? "Face off against one random opponent. Winner takes +25 Rank Points."
-              : "Chaos mode! 5 players enter, only 1 survives. Winner takes +100 Rank Points."}
+              ? t('modes.rankedDuelInfo')
+              : t('modes.battleRoyaleInfo')}
           </Text>
         </View>
 
         {/* 3. FOOTER ACTIONS */}
         <View style={styles.footer}>
-          {/* Main Action */}
           <CartoonButton
-            title={isCreating ? "SEARCHING..." : "FIND MATCH"}
+            title={isCreating ? t('modes.searchingBtn') : t('modes.findMatch')}
             variant="blue"
             onPress={handleMatchmaking}
             style={{ opacity: isCreating ? 0.7 : 1 }}
           />
 
-          {/* 👇 HERE IS THE BACK BUTTON YOU ASKED FOR */}
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Text style={styles.backButtonText}>BACK TO MENU</Text>
-          </TouchableOpacity>
+          <BackToMenuButton />
         </View>
       </ScrollView>
       <ModeLoader
         visible={isCreating}
         mode={selectedMode}
-        message="SEARCHING FOR OPPONENTS..."
+        message={t('modes.searchingOpponents')}
         onCancel={handleCancelSearch}
       />
     </ScreenWrapper>
@@ -205,13 +197,4 @@ const styles = StyleSheet.create({
   infoText: { color: "rgba(255,255,255,0.8)", fontSize: 14, lineHeight: 20 },
   footer: { marginTop: "auto", width: "100%", alignItems: "center" },
 
-  backButton: { marginTop: 20, padding: 10 },
-  backButtonText: {
-    color: "rgba(88, 87, 87, 0.7)",
-    fontWeight: "bold",
-    fontSize: 14,
-    letterSpacing: 1,
-    textDecorationLine: "underline",
-    top: -20,
-  },
 });

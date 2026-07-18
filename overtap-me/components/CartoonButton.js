@@ -1,17 +1,19 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import { Text, TouchableWithoutFeedback, StyleSheet, View, Animated, Platform } from 'react-native';
 import SoundService from '../services/SoundService';
 
 export default function CartoonButton({ title, subtitle, onPress, variant = 'primary', style, textStyle, disabled }) {
-  const pressAnim = useRef(new Animated.Value(0)).current;
+  const [pressAnim] = useState(() => new Animated.Value(0));
 
+  // shadow = ღილაკის "3D ბაზის" ფერი — აქამდე theme.shadow undefined იყო და ჩრდილი
+  // საერთოდ არ იხატებოდა (გამჭვირვალე ფენა რჩებოდა)
   const colors = {
-    primary:   { front: '#FFD700',  text: '#FFFFFF' }, // Gold
-    secondary: { front: '#4FACFE',  text: '#FFFFFF' }, // Blue-ish/Green
-    danger:    { front: '#FF6B6B',  text: '#FFFFFF' }, // Red
-    success:   { front: '#4CD964',  text: '#FFFFFF' }, // Green
-    blue:      { front: '#007AFF',  text: '#FFFFFF' }, // 🔵 Deep Blue (New for Online)
-    disabled:  { front: '#BDC3C7',  text: '#FFFFFF' }, // Grey
+    primary:   { front: '#FFD700', shadow: '#C79B00', text: '#FFFFFF' }, // Gold
+    secondary: { front: '#4FACFE', shadow: '#2E7FC9', text: '#FFFFFF' }, // Blue-ish
+    danger:    { front: '#FF6B6B', shadow: '#C94444', text: '#FFFFFF' }, // Red
+    success:   { front: '#4CD964', shadow: '#2FA345', text: '#FFFFFF' }, // Green
+    blue:      { front: '#007AFF', shadow: '#0053A6', text: '#FFFFFF' }, // 🔵 Deep Blue
+    disabled:  { front: '#BDC3C7', shadow: '#95A0A6', text: '#FFFFFF' }, // Grey
   };
 
   const theme = disabled ? colors.disabled : (colors[variant] || colors.primary);

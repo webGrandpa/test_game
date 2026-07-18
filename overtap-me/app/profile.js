@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, Image, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenWrapper from '../components/ScreenWrapper';
-import CartoonIcon from '../components/CartoonIcon'; 
+import CartoonIcon from '../components/CartoonIcon';
+import ScreenTitle from '../components/ScreenTitle';
 import { UserService } from '../services/UserService';
-// [PURCHASES DISABLED]
-// import PremiumService from '../services/PremiumService';
 import { useAlert } from '../context/AlertContext';
+import { COLORS, FONTS } from '../constants/theme';
+import { t } from '../utils/i18n';
+import { useRouter } from 'expo-router';
 
 // 🖼️ ICON MAPPING
 const STAT_ICONS = {
@@ -17,40 +18,34 @@ const STAT_ICONS = {
   games: require('../assets/images/stats/icon_games.png'),
 };
 
+const NAME_MAX_LENGTH = 12;
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { showAlert } = useAlert();
   const [profile, setProfile] = useState(null);
   const [newName, setNewName] = useState('');
   const [isEditing, setIsEditing] = useState(false);
-  // [PURCHASES DISABLED]
-  // const [isPremium, setIsPremium] = useState(false);
-  const isPremium = false;
 
   useEffect(() => {
     loadProfile();
-    // [PURCHASES DISABLED]
-    // checkPremium();
   }, []);
 
-  // const checkPremium = async () => {
-  //   const status = await PremiumService.isPremium();
-  //   setIsPremium(status);
-  // };
-
-  const loadProfile = async () => {
-    const data = await UserService.getProfile(); 
-    setProfile(data);
-    setNewName(data.name);
-  };
+  async function loadProfile() {
+    const data = await UserService.getProfile();
+    if (data) {
+      setProfile(data);
+      setNewName(data.name);
+    }
+  }
 
   const handleSaveName = async () => {
     if (newName.trim().length > 0) {
       await UserService.updateName(newName.trim());
       setIsEditing(false);
-      loadProfile(); 
+      loadProfile();
     } else {
-      showAlert("Error", "Name cannot be empty");
+      showAlert(t('profile.nameEmpty'), t('profile.nameEmptyMsg'));
     }
   };
 
@@ -58,45 +53,55 @@ export default function ProfileScreen() {
 
   return (
     <ScreenWrapper style={styles.container} variant="home">
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex:1}}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          
-          <Text style={styles.pageTitle}>MY PROFILE</Text>
+
+          <ScreenTitle size={40} style={styles.pageTitle}>{t('profile.title')}</ScreenTitle>
 
           {/* 1. PLAYER CARD */}
-          <View style={[styles.playerCard, isPremium && styles.premiumCard]}>
+          <View style={styles.playerCard}>
             <View style={styles.avatarContainer}>
-              <CartoonIcon 
-                text={profile.name.charAt(0)} 
-                size={70} 
-                color={isPremium ? "#FFD700" : "#4FACFE"}
-                isPremium={isPremium}
+              <CartoonIcon
+                text={profile.name.charAt(0)}
+                size={70}
+                color={COLORS.blue}
               />
             </View>
-            
+
             <View style={styles.nameContainer}>
-              <Text style={styles.label}>{isPremium ? "LEGENDARY MEMBER" : "PLAYER NAME"}</Text>
-              
+              <Text style={styles.label}>{t('profile.playerName')}</Text>
+
               {isEditing ? (
                 <View style={styles.editRow}>
-                  <TextInput 
-                    style={styles.input} 
-                    value={newName} 
+                  <TextInput
+                    style={styles.input}
+                    value={newName}
                     onChangeText={setNewName}
                     autoFocus
-                    maxLength={12}
+                    maxLength={NAME_MAX_LENGTH}
+                    accessibilityLabel={t('profile.namePlaceholder')}
                   />
-                  <TouchableOpacity onPress={handleSaveName} style={styles.smallIconBtn}>
-                     <Ionicons name="checkmark-circle" size={32} color="#4CD964" />
+                  <TouchableOpacity
+                    onPress={handleSaveName}
+                    style={styles.smallIconBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('profile.save')}
+                  >
+                    <Ionicons name="checkmark-circle" size={32} color={COLORS.green} />
                   </TouchableOpacity>
                 </View>
               ) : (
                 <View style={styles.displayRow}>
-                  <Text style={[styles.nameText, isPremium && styles.premiumNameText]} numberOfLines={1}>
+                  <Text style={styles.nameText} numberOfLines={1}>
                     {profile.name}
                   </Text>
-                  <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.smallIconBtn}>
-                     <Ionicons name="pencil-sharp" size={24} color="#999" />
+                  <TouchableOpacity
+                    onPress={() => setIsEditing(true)}
+                    style={styles.smallIconBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('profile.a11yEditName')}
+                  >
+                    <Ionicons name="pencil-sharp" size={24} color={COLORS.textFaint} />
                   </TouchableOpacity>
                 </View>
               )}
@@ -105,23 +110,25 @@ export default function ProfileScreen() {
 
           {/* 2. STATS COLUMN */}
           <View style={styles.statsHeader}>
-            <Text style={styles.sectionTitle}>CAREER STATS</Text>
+            <Text style={styles.sectionTitle}>{t('profile.careerStats')}</Text>
             <View style={styles.line} />
           </View>
-          
+
           <View style={styles.columnContainer}>
-            <StatRow title="GLOBAL RANK" value={profile.rank ?? 500} icon={STAT_ICONS.avg} color="#4FACFE" />
-            <StatRow title="BEST SCORE" value={profile.bestScore || 0} icon={STAT_ICONS.best} color="#FFD700" />
-            <StatRow title="TOTAL WINS" value={profile.wins || 0} icon={STAT_ICONS.wins} color="#4CD964" />
-            <StatRow title="GAMES PLAYED" value={profile.gamesPlayed || 0} icon={STAT_ICONS.games} color="#FF6B6B" />
+            <StatRow title={t('profile.globalRank')} value={profile.rank ?? 500} icon={STAT_ICONS.avg} color={COLORS.blue} />
+            <StatRow title={t('profile.bestScore')} value={profile.bestScore || 0} icon={STAT_ICONS.best} color={COLORS.gold} />
+            <StatRow title={t('profile.wins')} value={profile.wins || 0} icon={STAT_ICONS.wins} color={COLORS.green} />
+            <StatRow title={t('profile.gamesPlayed')} value={profile.gamesPlayed || 0} icon={STAT_ICONS.games} color={COLORS.red} />
           </View>
 
-          {/* 3. CENTERED SIMPLE BACK BUTTON */}
-          <TouchableOpacity 
+          {/* 3. BACK */}
+          <TouchableOpacity
             onPress={() => router.replace('/')}
             style={styles.simpleBackBtn}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.backToMenu')}
           >
-              <Text style={styles.simpleBackText}>BACK TO MENU</Text>
+            <Text style={styles.simpleBackText}>{t('common.backToMenu')}</Text>
           </TouchableOpacity>
 
         </ScrollView>
@@ -134,13 +141,13 @@ export default function ProfileScreen() {
 function StatRow({ title, value, icon, color }) {
   return (
     <View style={styles.statRow}>
-       <View style={styles.statRowLeft}>
-          <View style={[styles.iconBadge, { backgroundColor: color }]}>
-             <Image source={icon} style={styles.rowIcon} resizeMode="contain" />
-          </View>
-          <Text style={styles.rowTitle}>{title}</Text>
-       </View>
-       <Text style={[styles.rowValue, { color: color }]}>{value}</Text>
+      <View style={styles.statRowLeft}>
+        <View style={[styles.iconBadge, { backgroundColor: color }]}>
+          <Image source={icon} style={styles.rowIcon} resizeMode="contain" />
+        </View>
+        <Text style={styles.rowTitle}>{title}</Text>
+      </View>
+      <Text style={[styles.rowValue, { color }]}>{value}</Text>
     </View>
   );
 }
@@ -148,55 +155,53 @@ function StatRow({ title, value, icon, color }) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 50 },
-  
-  pageTitle: { fontFamily: 'TitanOne_400Regular', fontSize: 40, color: 'white', textAlign: 'center', marginBottom: 20, textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: {width: 2, height: 2}, textShadowRadius: 5 },
-  
+
+  pageTitle: { marginBottom: 20 },
+
   // Player Card
-  playerCard: { backgroundColor: 'rgba(255,255,255,0.95)', padding: 15, borderRadius: 25, marginBottom: 20, flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.1, elevation: 5 },
-  premiumCard: { borderWidth: 3, borderColor: '#FFD700' }, 
+  playerCard: { backgroundColor: 'rgba(255,255,255,0.95)', padding: 15, borderRadius: 25, marginBottom: 20, flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, elevation: 5 },
   avatarContainer: { marginRight: 15 },
   nameContainer: { flex: 1, justifyContent: 'center' },
-  label: { color: '#888', fontWeight: 'bold', marginBottom: 4, fontSize: 10, letterSpacing: 1 },
+  label: { color: COLORS.textMuted, fontWeight: 'bold', marginBottom: 4, fontSize: 10, letterSpacing: 1 },
   displayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 40 },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40 },
-  nameText: { flex: 1, fontFamily: 'TitanOne_400Regular', fontSize: 24, color: '#333', marginRight: 10 },
-  premiumNameText: { color: '#C77D00' },
-  input: { flex: 1, backgroundColor: '#eee', borderRadius: 8, height: 40, paddingHorizontal: 10, fontSize: 18, fontWeight: 'bold', color: '#333' },
-  smallIconBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f0f0f0', borderRadius: 20 },
+  nameText: { flex: 1, fontFamily: FONTS.title, fontSize: 24, color: COLORS.text, marginRight: 10 },
+  input: { flex: 1, backgroundColor: COLORS.divider, borderRadius: 8, height: 40, paddingHorizontal: 10, fontSize: 18, fontWeight: 'bold', color: COLORS.text },
+  smallIconBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.badgeBg, borderRadius: 20 },
 
   // Stats
   statsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  sectionTitle: { fontFamily: 'TitanOne_400Regular', color: 'white', fontSize: 20, marginRight: 10 },
-  line: { flex: 1, height: 2, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 1 },
+  sectionTitle: { fontFamily: FONTS.title, color: COLORS.white, fontSize: 20, marginRight: 10 },
+  line: { flex: 1, height: 2, backgroundColor: COLORS.whiteFaint, borderRadius: 1 },
   columnContainer: { gap: 12 },
 
   // Row Styles
   statRow: {
-    backgroundColor: 'white',
+    backgroundColor: COLORS.white,
     borderRadius: 20,
     padding: 12,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowColor: '#000', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.1, elevation: 3,
-    height: 72, 
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, elevation: 3,
+    height: 72,
   },
   statRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 15 },
   iconBadge: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
   rowIcon: { width: 95, height: 95 },
-  rowTitle: { fontFamily: 'TitanOne_400Regular', fontSize: 14, color: '#888', letterSpacing: 0.5 },
-  rowValue: { fontFamily: 'TitanOne_400Regular', fontSize: 28 },
+  rowTitle: { fontFamily: FONTS.title, fontSize: 14, color: COLORS.textMuted, letterSpacing: 0.5 },
+  rowValue: { fontFamily: FONTS.title, fontSize: 28 },
 
-  // Simple Back Button (Centered)
+  // Simple Back Button
   simpleBackBtn: {
     marginTop: 30,
     alignSelf: 'center',
     padding: 10,
   },
   simpleBackText: {
-    fontFamily: 'TitanOne_400Regular',
-    color: 'rgba(95, 93, 93, 0.8)', 
+    fontFamily: FONTS.title,
+    color: 'rgba(95, 93, 93, 0.8)',
     fontSize: 14,
     letterSpacing: 1,
     textDecorationLine: 'underline',

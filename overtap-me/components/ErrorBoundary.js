@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { captureError } from '../services/Monitoring';
+import { t } from '../utils/i18n';
 
 // 🛡️ რენდერის შეცდომაზე თეთრი/მკვდარი ეკრანის ნაცვლად აღდგენის ღილაკი გამოჩნდეს
 export default class ErrorBoundary extends React.Component {
@@ -24,10 +25,10 @@ export default class ErrorBoundary extends React.Component {
       return (
         <View style={styles.container}>
           <Text style={styles.emoji}>😵</Text>
-          <Text style={styles.title}>OOPS!</Text>
-          <Text style={styles.message}>Something went wrong.</Text>
-          <TouchableOpacity style={styles.button} onPress={this.handleRetry}>
-            <Text style={styles.buttonText}>TRY AGAIN</Text>
+          <Text style={styles.title}>{t('errorBoundary.title')}</Text>
+          <Text style={styles.message}>{t('errorBoundary.message')}</Text>
+          <TouchableOpacity style={styles.button} onPress={this.handleRetry} accessibilityRole="button">
+            <Text style={styles.buttonText}>{t('errorBoundary.retry')}</Text>
           </TouchableOpacity>
         </View>
       );

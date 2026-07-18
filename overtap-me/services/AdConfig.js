@@ -31,7 +31,7 @@ try {
   if (mobileAds.TestIds) {
     TestIds = mobileAds.TestIds;
   }
-} catch (error) {
+} catch {
   console.log('AdMob TestIds not available (Expo Go detected)');
 }
 

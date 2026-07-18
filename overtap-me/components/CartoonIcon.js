@@ -1,25 +1,26 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, TouchableWithoutFeedback, Animated, Platform, Text, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import SoundService from '../services/SoundService';
 
-export default function CartoonIcon({ iconName, text, onPress, size = 50, color = '#FFD700', style, isPremium = false }) {
-  const pressAnim = useRef(new Animated.Value(0)).current;
+export default function CartoonIcon({ iconName, text, onPress, size = 50, color = '#FFD700', style, isPremium = false, accessibilityLabel }) {
+  const [pressAnim] = useState(() => new Animated.Value(0));
 
   // 💎 Premium Styles
-  const borderColor = isPremium ? '#b9f2ff' : 'white'; 
+  const borderColor = isPremium ? '#b9f2ff' : 'white';
   const borderWidth = isPremium ? 4 : 3;
 
   const handlePressIn = () => {
     if (onPress) {
       SoundService.play('tap');
-      Animated.spring(pressAnim, { toValue: 1, useNativeDriver: false, speed: 40 }).start();
+      // 🚀 native driver — ანიმაცია UI thread-ზე (CartoonButton-თან თანმიმდევრულად)
+      Animated.spring(pressAnim, { toValue: 1, useNativeDriver: true, speed: 40 }).start();
     }
   };
 
   const handlePressOut = () => {
     if (onPress) {
-      Animated.spring(pressAnim, { toValue: 0, useNativeDriver: false, speed: 40 }).start();
+      Animated.spring(pressAnim, { toValue: 0, useNativeDriver: true, speed: 40 }).start();
     }
   };
 
@@ -27,7 +28,13 @@ export default function CartoonIcon({ iconName, text, onPress, size = 50, color 
   const translateY = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size * 0.08] });
 
   return (
-    <TouchableWithoutFeedback onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>
+    <TouchableWithoutFeedback
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={accessibilityLabel}
+    >
       <View style={[styles.container, style, { width: size, height: size }]}>
         
         {/* Face (The Main Icon Circle) */}

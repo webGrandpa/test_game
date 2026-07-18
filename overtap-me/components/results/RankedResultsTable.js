@@ -1,20 +1,21 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { isOnlineMode, getRankChange } from '../../constants/GameModes';
+import { t } from '../../utils/i18n';
 
 export default function RankedResultsTable({ calculatedPlayers, gameMode, isTie }) {
-     const isOnline = gameMode && gameMode.startsWith('online');
+    const isOnline = isOnlineMode(gameMode);
 
     return (
         <View style={styles.resultsCard}>
-                <Text style={styles.cardHeader}>MATCH RESULTS</Text>
-                
+                <Text style={styles.cardHeader}>{t('results.matchResults')}</Text>
+
                 {/* 🏷️ TABLE HEADER */}
                 <View style={styles.tableHeader}>
-                    <Text style={[styles.th, {flex:2}]}>PLAYER</Text>
-                    <Text style={[styles.th, {width:50, textAlign:'center'}]}>SCORE</Text>
-                    {/* 🏆 Rank Column (Only for Online) */}
+                    <Text style={[styles.th, {flex:2}]}>{t('results.playerCol')}</Text>
+                    <Text style={[styles.th, {width:50, textAlign:'center'}]}>{t('results.scoreCol')}</Text>
                     {isOnline && (
-                    <Text style={[styles.th, {width:60, textAlign:'right'}]}>RANK</Text>
+                    <Text style={[styles.th, {width:60, textAlign:'right'}]}>{t('results.rankCol')}</Text>
                     )}
                 </View>
 
@@ -54,7 +55,9 @@ export default function RankedResultsTable({ calculatedPlayers, gameMode, isTie 
             {isTie && (
                 <View style={styles.drawBadge}>
                     <Text style={styles.drawBadgeText}>
-                            {isOnline ? "🤝 STALEMATE (+10)" : "🤝 DRAW"}
+                            {isOnline
+                              ? t('results.stalemateOnline', { points: getRankChange(gameMode, { isWinner: false, isPartOfTie: true }) })
+                              : t('results.drawBadge')}
                     </Text>
                 </View>
             )}

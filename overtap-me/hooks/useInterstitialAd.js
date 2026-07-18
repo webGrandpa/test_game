@@ -8,7 +8,7 @@ try {
   const mobileAds = require('react-native-google-mobile-ads');
   InterstitialAd = mobileAds.InterstitialAd;
   AdEventType = mobileAds.AdEventType;
-} catch (error) {
+} catch {
   console.log('AdMob not available (Expo Go detected)');
 }
 

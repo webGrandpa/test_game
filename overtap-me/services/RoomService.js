@@ -1,9 +1,11 @@
 import { db } from "../firebaseConfig";
 import {
-  ref, set, push, onValue, runTransaction, get, update, serverTimestamp, remove, onDisconnect
+  ref, set, onValue, runTransaction, get, update, serverTimestamp, remove, onDisconnect
 } from "firebase/database";
 import { AuthService } from "./AuthService";
 import { captureError } from "./Monitoring";
+import { dbPaths } from "./dbPaths";
+import { capacityFor } from "../constants/GameModes";
 
 const generateRoomCode = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -14,289 +16,310 @@ const generateRoomCode = () => {
   return result;
 };
 
+// 🔐 სქემა v2: მოთამაშეები auth.uid-ით არიან გასაღებული (rooms/{id}/players/{uid}).
+// მკაცრი წესებით საკუთარი node-ის ჩაწერა მხოლოდ საკუთარ uid-ს შეუძლია — მოწინააღმდეგის
+// ქულის გაყალბება შეუძლებელია. მშობელ node-ზე write არ გაიცემა (გაუქმება ვეღარ მოხდებოდა),
+// ამიტომ ოთახის ველები ყოველთვის ინდივიდუალური მისამართებით (multi-path update) იწერება.
+
+// ოთახის დონის ველები, რომლებსაც deleteRoomIfEmpty ასუფთავებს
+const ROOM_FIELDS = [
+  'id', 'status', 'gameMode', 'totalBill', 'customStake', 'splitMethod',
+  'rematchStatus', 'rematchRequester', 'createdAt', 'tieResolution',
+  'playerCount', 'rematchRoomId'
+];
+
+const playersToArray = (players) =>
+  players ? Object.values(players).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0)) : [];
+
 const RoomService = {
-  
-  // 🔍 GET SINGLE ROOM DATA
+
+  /** 🔍 ერთი ოთახის წაკითხვა; players დალაგებული მასივია. ვერ-მოძებნაზე null. */
   getRoom: async (roomId) => {
     try {
-      const snapshot = await get(ref(db, `rooms/${roomId}`));
+      const snapshot = await get(ref(db, dbPaths.room(roomId)));
       if (!snapshot.exists()) return null;
-      
       const data = snapshot.val();
-      // Safely convert players object to array
-      const playersArray = data.players ? Object.values(data.players) : [];
-
-      return { ...data, players: playersArray };
+      return { ...data, players: playersToArray(data.players) };
     } catch (error) {
-      console.error("Error getting room:", error);
+      captureError(error, 'room-get');
       return null;
     }
   },
 
-  // 🏠 CREATE ROOM
+  /** 🏠 ოთახის შექმნა. აბრუნებს roomId-ს. */
   createRoom: async (gameMode, totalBill = 0, customStake = '', splitMethod = 'standard') => {
     try {
       // 🔐 ჯერ ავტორიზაცია დასრულდეს — მკაცრი წესებით უავტორიზაციო ჩაწერა უარყოფილია
       await AuthService.getUid();
       const roomId = generateRoomCode();
-      const roomRef = ref(db, `rooms/${roomId}`);
-      
-      await set(roomRef, {
-        id: roomId,
-        status: 'waiting',
-        gameMode: gameMode,
-        totalBill: totalBill,
-        customStake: customStake,
-        splitMethod: splitMethod,
-        rematchStatus: 'none',
-        createdAt: serverTimestamp(), // ⏰ სერვერის დრო — კლიენტების საათის აცდენა ვერ არევს matchmaking-ის შედარებებს
-        players: {}
-      });
 
+      // ველები ინდივიდუალურად — მშობელ node-ზე write-უფლება წესებში არ არსებობს
+      const updates = {
+        [dbPaths.room(roomId) + '/id']: roomId,
+        [dbPaths.room(roomId) + '/status']: 'waiting',
+        [dbPaths.room(roomId) + '/gameMode']: gameMode,
+        [dbPaths.room(roomId) + '/totalBill']: totalBill,
+        [dbPaths.room(roomId) + '/customStake']: customStake,
+        [dbPaths.room(roomId) + '/splitMethod']: splitMethod,
+        [dbPaths.room(roomId) + '/rematchStatus']: 'none',
+        // ⏰ სერვერის დრო — კლიენტების საათის აცდენა matchmaking-ის შედარებებს ვერ არევს
+        [dbPaths.room(roomId) + '/createdAt']: serverTimestamp(),
+        [dbPaths.room(roomId) + '/playerCount']: 0,
+      };
+      await update(ref(db), updates);
       return roomId;
     } catch (error) {
-      console.error("Error creating room:", error);
+      captureError(error, 'room-create');
       throw error;
     }
   },
 
-  // ➕ JOIN ROOM
-  // 🛡️ ტრანზაქციული: ორი მოთამაშე ერთდროულად რომ შემოვიდეს, capacity check-ი ატომურად სრულდება
-  // (ძველი get-then-push ვერსიით 2-კაციან დუელში მე-3 მოთამაშეც ხვდებოდა).
-  // deviceId — მოწყობილობის მუდმივი ID: "უკვე ოთახში ვარ" შემოწმება მისით ხდება და არა სახელით
-  // (ორ მოთამაშეს ერთი და იგივე default სახელი რომ ჰქონდეს, ერთ player-ს აღარ გაინაწილებენ).
-  joinRoom: async (roomId, playerName, stats = { wins: 0, gamesPlayed: 0 }, rank = 500, deviceId = null) => {
+  /**
+   * ➕ ოთახში შესვლა. Player node-ის გასაღები = uid (auth.uid).
+   * Capacity ატომურად playerCount-ტრანზაქციით იცავს თავს — ორი ერთდროული join
+   * ვერ გადააჭარბებს. შეცდომები კოდებით: ROOM_NOT_FOUND / GAME_IN_PROGRESS / ROOM_FULL.
+   * აბრუნებს uid-ს.
+   */
+  joinRoom: async (roomId, playerName, stats = { wins: 0, gamesPlayed: 0 }, rank = 500, uid = null) => {
     try {
-      // 🔐 ჯერ ავტორიზაცია დასრულდეს — მკაცრი წესებით უავტორიზაციო ჩაწერა უარყოფილია
       await AuthService.getUid();
-      const roomRef = ref(db, `rooms/${roomId}`);
-      const snapshot = await get(roomRef);
-      if (!snapshot.exists()) throw new Error("Room does not exist.");
+      if (!uid) throw new Error("ROOM_NOT_FOUND");
 
-      let joinedPlayerId = null;
-      let failReason = null;
+      const roomSnap = await get(ref(db, dbPaths.room(roomId)));
+      if (!roomSnap.exists()) throw new Error("ROOM_NOT_FOUND");
+      const roomData = roomSnap.val();
+      const players = roomData.players || {};
+      const capacity = capacityFor(roomData.gameMode);
 
-      await runTransaction(roomRef, (roomData) => {
-        if (roomData === null) return roomData; // ლოკალური ქეში ცარიელია — SDK სერვერის მონაცემებით ხელახლა გაუშვებს
-
-        joinedPlayerId = null;
-        failReason = null;
-
-        const players = roomData.players || {};
-
-        // 1. Check if already in room
-        const existingPlayer = Object.values(players).find(p =>
-          deviceId ? p.deviceId === deviceId : p.name === playerName
-        );
-        if (existingPlayer) {
-          joinedPlayerId = existingPlayer.id;
-          // ♻️ ხელახლა შემოსვლისას ძველი "წავიდა/დაასრულა" ნიშნები იწმინდება —
-          // თორემ rematch-ში მოწინააღმდეგე სამუდამოდ "Opponent left"-ს დაინახავდა
-          existingPlayer.left = null;
-          existingPlayer.finished = null;
-          return roomData;
-        }
-
-        // 2. Check if game is already playing
+      // ♻️ უკვე ოთახში ვართ (rematch/reconnect)
+      if (players[uid]) {
         if (roomData.status === 'playing') {
-          failReason = "Game in progress.";
-          return; // undefined → ტრანზაქცია წყდება
+          // შუა რაუნდში დაბრუნება — ქულა უნდა შენარჩუნდეს!
+          await update(ref(db, dbPaths.player(roomId, uid)), { left: null });
+        } else {
+          await update(ref(db, dbPaths.player(roomId, uid)), {
+            left: null,
+            finished: null,
+            score: 0,
+            reaction: '',
+          });
         }
+        return uid;
+      }
 
-        // 3. Check Capacity (ატომურად!)
-        const count = Object.keys(players).length;
-        const isDuel = (roomData.gameMode || '').includes('duel');
-        const isRoyale = roomData.gameMode === 'online_royale';
+      if (roomData.status === 'playing') throw new Error("GAME_IN_PROGRESS");
 
-        if (isDuel && count >= 2) { failReason = "Room is full (2/2)."; return; }
-        if (isRoyale && count >= 5) { failReason = "Room is full (5/5)."; return; }
+      // ⚛️ ატომური დაშვება მრიცხველით — ორი ერთდროული join capacity-ს ვერ გადააჭარბებს.
+      // (მთელი players node-ის ტრანზაქცია შეუძლებელია: per-player rules სხვის node-ს კრძალავს.)
+      const admission = await runTransaction(ref(db, dbPaths.roomPlayerCount(roomId)), (count) => {
+        const current = count || 0;
+        if (current >= capacity) return; // undefined → abort → სავსეა
+        return current + 1;
+      });
+      if (!admission.committed) throw new Error("ROOM_FULL");
 
-        // 4. Add Player
-        const newKey = push(ref(db, `rooms/${roomId}/players`)).key;
-        joinedPlayerId = newKey;
-        if (!roomData.players) roomData.players = {};
-        roomData.players[newKey] = {
-          id: newKey,
+      try {
+        await set(ref(db, dbPaths.player(roomId, uid)), {
+          id: uid,
           name: playerName,
           score: 0,
           reaction: '',
-          wins: stats.wins || 0, // Save stats to display in lobby
+          wins: stats.wins || 0,
           gamesPlayed: stats.gamesPlayed || 0,
           joinedAt: Date.now(),
-          rank: rank, // 🏆 SAVE RANK
-          deviceId: deviceId || null
-        };
-        return roomData;
-      });
+          rank: rank,
+        });
+      } catch (error) {
+        // ჩაწერა ჩავარდა — დაკავებული ადგილი ვაბრუნებთ
+        runTransaction(ref(db, dbPaths.roomPlayerCount(roomId)), (c) => Math.max(0, (c || 0) - 1)).catch(() => {});
+        throw error;
+      }
 
-      if (failReason) throw new Error(failReason);
-      if (!joinedPlayerId) throw new Error("Room does not exist.");
+      // 🛡️ deleteRoomIfEmpty-ის race: მეტა-ველები ხომ არ წაიშალა სანამ ვწერდით?
+      const statusSnap = await get(ref(db, dbPaths.roomStatus(roomId)));
+      if (!statusSnap.exists()) {
+        await remove(ref(db, dbPaths.player(roomId, uid)));
+        runTransaction(ref(db, dbPaths.roomPlayerCount(roomId)), (c) => Math.max(0, (c || 0) - 1)).catch(() => {});
+        throw new Error("ROOM_NOT_FOUND");
+      }
 
-      return joinedPlayerId;
+      return uid;
     } catch (error) {
-      console.error("Error joining:", error);
+      captureError(error, 'room-join');
       throw error;
     }
   },
 
-  // 🎧 LISTEN TO ROOM UPDATES
+  /** 🎧 ოთახის ცვლილებების მოსმენა; callback იღებს { ...room, players: [] } ან null-ს. */
   listenToRoom: (roomId, callback) => {
-    const roomRef = ref(db, `rooms/${roomId}`);
-    
-    // onValue returns the Unsubscribe function directly
+    const roomRef = ref(db, dbPaths.room(roomId));
     const unsubscribe = onValue(roomRef, (snapshot) => {
       const data = snapshot.val();
       if (data) {
-        const playersArray = data.players 
-          ? Object.values(data.players).sort((a, b) => a.joinedAt - b.joinedAt) 
-          : [];
-        callback({ ...data, players: playersArray });
+        callback({ ...data, players: playersToArray(data.players) });
       } else {
         callback(null);
       }
     });
-
-    // Return the unsubscribe function to be called by useEffect cleanup
     return unsubscribe;
   },
 
-  // 👆 INCREMENT SCORE (Atomic Transaction, batch)
-  // ტრანზაქცია ყოველ ცალკეულ tap-ზე ძალიან ძვირი იყო — თამაშის ეკრანი ახლა
-  // ~500ms-ში ერთხელ აგზავნის დაგროვილ tap-ებს ერთიანად.
-  incrementScoreBy: async (roomId, playerId, amount) => {
-    if (!roomId || !playerId || !amount) return;
-    const scoreRef = ref(db, `rooms/${roomId}/players/${playerId}/score`);
-    await runTransaction(scoreRef, (score) => (score || 0) + amount);
+  /** 👆 ქულის batch-მატება (ტრანზაქცია ყოველ ცალკეულ tap-ზე ძვირი იყო). */
+  incrementScoreBy: async (roomId, uid, amount) => {
+    if (!roomId || !uid || !amount) return;
+    await runTransaction(ref(db, dbPaths.playerScore(roomId, uid)), (score) => (score || 0) + amount);
   },
 
-  // 🏁 MARK FINISHED — results ეკრანი rank-ს მხოლოდ მაშინ ითვლის, როცა ყველა finished-ია
-  markPlayerFinished: async (roomId, playerId) => {
-    if (!roomId || !playerId) return;
-    await update(ref(db, `rooms/${roomId}/players/${playerId}`), { finished: true });
+  /** 🏁 "დავამთავრე" ნიშანი — results ამის მიხედვით ითვლის rank-ს. */
+  markPlayerFinished: async (roomId, uid) => {
+    if (!roomId || !uid) return;
+    await update(ref(db, dbPaths.player(roomId, uid)), { finished: true });
   },
 
-  updateRoomStatus: async (roomId, newStatus) => {
-    await set(ref(db, `rooms/${roomId}/status`), newStatus);
-  },
-
-  sendReaction: async (roomId, playerId, emoji) => {
-    const rRef = ref(db, `rooms/${roomId}/players/${playerId}`);
-    await update(rRef, { reaction: emoji });
-    // Auto-clear after 2.5s
-    setTimeout(() => update(rRef, { reaction: '' }), 2500);
-  },
-
-  requestRematch: async (roomId, requesterName) => {
-    await update(ref(db, `rooms/${roomId}`), { 
-      rematchStatus: 'requested', 
-      rematchRequester: requesterName 
-    });
-  },
-
-  declineRematch: async (roomId) => {
-    await update(ref(db, `rooms/${roomId}`), {
-      rematchStatus: 'declined'
-    });
-  },
-
-  // ↩️ CANCEL REMATCH — მომთხოვნელს შეუძლია ლოდინის გაუქმება (გაჭედვის საწინააღმდეგო)
-  cancelRematch: async (roomId) => {
-    await update(ref(db, `rooms/${roomId}`), {
-      rematchStatus: 'none',
-      rematchRequester: null
-    });
-  },
-
-  // 🚪 MARK LEFT — results-დან გასვლისას ვნიშნავთ (არ ვშლით, რომ ცხრილი არ დაინგრეს);
-  // მოწინააღმდეგე ხედავს "Opponent left"-ს და რევანშს აღარ ელოდება
-  markPlayerLeft: async (roomId, playerId) => {
-    if (!roomId || !playerId) return;
+  /** 🚪 "წავედი" ნიშანი — არ ვშლით, რომ results-ის ცხრილი არ დაინგრეს. */
+  markPlayerLeft: async (roomId, uid) => {
+    if (!roomId || !uid) return;
     try {
-      await update(ref(db, `rooms/${roomId}/players/${playerId}`), { left: true });
+      await update(ref(db, dbPaths.player(roomId, uid)), { left: true });
     } catch (error) {
-      console.warn("markPlayerLeft failed:", error);
+      captureError(error, 'room-mark-left');
     }
   },
 
-  // 🔄 RESET FOR REMATCH
-  resetRoom: async (roomId) => {
-    const roomRef = ref(db, `rooms/${roomId}`);
-    const snapshot = await get(roomRef);
-    if(!snapshot.exists()) return;
-    
-    const updates = {};
-    updates[`rooms/${roomId}/status`] = 'waiting';
-    updates[`rooms/${roomId}/rematchStatus`] = 'none';
-    updates[`rooms/${roomId}/rematchRequester`] = null;
-
-    // Reset all players scores
-    const players = snapshot.val().players || {};
-    Object.keys(players).forEach(key => {
-        updates[`rooms/${roomId}/players/${key}/score`] = 0;
-        updates[`rooms/${roomId}/players/${key}/reaction`] = '';
-        updates[`rooms/${roomId}/players/${key}/finished`] = null; // 🏁 ახალი რაუნდისთვის
-        updates[`rooms/${roomId}/players/${key}/left`] = null;     // 🚪 "წავიდა" ნიშანიც იწმინდება
-    });
-
-    await update(ref(db), updates);
+  /** 🎮 თამაშის დაწყებისას საკუთარი მდგომარეობის განულება (rules-ის გამო თითოეული თავისას შლის). */
+  resetOwnState: async (roomId, uid) => {
+    if (!roomId || !uid) return;
+    try {
+      // 🛡️ მხოლოდ არსებულ node-ზე — თორემ სხვის თამაშში მოხვედრილი კლიენტი
+      // უსახელო ghost-ჩანაწერს შექმნიდა
+      const snap = await get(ref(db, dbPaths.player(roomId, uid)));
+      if (!snap.exists()) return;
+      await update(ref(db, dbPaths.player(roomId, uid)), {
+        score: 0,
+        reaction: '',
+        finished: null,
+        left: null,
+      });
+    } catch (error) {
+      captureError(error, 'room-reset-own');
+    }
   },
 
-  // 🚪 LEAVE ROOM — მოთამაშის ჩანაწერის წაშლა, რომ მოწინააღმდეგემ "მოჩვენება" აღარ ნახოს
-  leaveRoom: async (roomId, playerId) => {
-    if (!roomId || !playerId) return;
+  /** 🚪 ოთახის დატოვება — ჩანაწერი იშლება, ცარიელი ოთახიც. */
+  leaveRoom: async (roomId, uid) => {
+    if (!roomId || !uid) return;
     try {
-      await remove(ref(db, `rooms/${roomId}/players/${playerId}`));
+      await remove(ref(db, dbPaths.player(roomId, uid)));
+      await runTransaction(ref(db, dbPaths.roomPlayerCount(roomId)), (c) => Math.max(0, (c || 0) - 1));
       await RoomService.deleteRoomIfEmpty(roomId);
     } catch (error) {
-      captureError(error, 'leave-room');
+      captureError(error, 'room-leave');
     }
   },
 
-  // 🔌 PRESENCE (ლობი) — კავშირის გაწყვეტისას (კრაში, ინტერნეტის დაკარგვა, აპის მოკვლა)
-  // სერვერი თვითონ შლის მოთამაშეს ოთახიდან. აბრუნებს cancel ფუნქციას.
-  registerPresence: (roomId, playerId) => {
-    if (!roomId || !playerId) return () => {};
-    const playerRef = ref(db, `rooms/${roomId}/players/${playerId}`);
-    const disconnectHandler = onDisconnect(playerRef);
+  /** 🔌 PRESENCE (ლობი): გათიშვისას სერვერი თვითონ გვშლის. აბრუნებს cancel-ს. */
+  registerPresence: (roomId, uid) => {
+    if (!roomId || !uid) return () => {};
+    const disconnectHandler = onDisconnect(ref(db, dbPaths.player(roomId, uid)));
     disconnectHandler.remove().catch((error) => {
       captureError(error, 'presence-register');
     });
     return () => disconnectHandler.cancel().catch(() => {});
   },
 
-  // 🔌 PRESENCE (თამაში) — თამაშისას გათიშვაზე მოთამაშეს კი არ ვშლით (ქულები/ცხრილი
-  // არ უნდა დაინგრეს), არამედ finished+left ეწერება: მოწინააღმდეგის results მაშინვე
-  // დასრულდება და "Opponent left"-საც დაინახავს, ლოდინში აღარ გაიჭედება.
-  registerGamePresence: (roomId, playerId) => {
-    if (!roomId || !playerId) return () => {};
-    const playerRef = ref(db, `rooms/${roomId}/players/${playerId}`);
-    const disconnectHandler = onDisconnect(playerRef);
+  /** 🔌 PRESENCE (თამაში): გათიშვისას finished+left ეწერება (წაშლა ცხრილს დაანგრევდა). */
+  registerGamePresence: (roomId, uid) => {
+    if (!roomId || !uid) return () => {};
+    const disconnectHandler = onDisconnect(ref(db, dbPaths.player(roomId, uid)));
     disconnectHandler.update({ finished: true, left: true }).catch((error) => {
       captureError(error, 'game-presence-register');
     });
     return () => disconnectHandler.cancel().catch(() => {});
   },
 
-  // 🗑️ DELETE ROOM IF EMPTY — matchmaking-ის ორმაგი შექმნის race-ის მოსაგვარებლად
-  deleteRoomIfEmpty: async (roomId) => {
+  /** 🔧 მრიცხველის შესწორება — onDisconnect-ის წაშლა playerCount-ს ვერ აკლებს (ჰოსტი იძახებს). */
+  reconcilePlayerCount: async (roomId, actualCount) => {
     if (!roomId) return;
     try {
-      await runTransaction(ref(db, `rooms/${roomId}`), (room) => {
-        if (room === null) return room;
-        const count = room.players ? Object.keys(room.players).length : 0;
-        if (count === 0 && room.status === 'waiting') return null; // წაშლა
-        return room; // ვინმე უკვე შემოვიდა — ვტოვებთ
-      });
+      await set(ref(db, dbPaths.roomPlayerCount(roomId)), Math.max(0, actualCount));
     } catch (error) {
-      console.warn('deleteRoomIfEmpty failed:', error);
+      captureError(error, 'room-reconcile-count');
     }
   },
 
-  // 🏳️ RESOLVE TIE (Give Up)
-  resolveTie: async (roomId, winnerId) => {
-      await update(ref(db, `rooms/${roomId}`), {
-          tieResolution: { winnerId, reason: 'surrender' }
+  /** 🗑️ ცარიელი waiting ოთახის წაშლა. წაშლას rules-იც იცავს: მეტა-ველების null
+   *  მხოლოდ მაშინ გადის, როცა players ცარიელია — პარალელური join წაშლას ატომურად აბლოკავს. */
+  deleteRoomIfEmpty: async (roomId) => {
+    if (!roomId) return;
+    try {
+      const snapshot = await get(ref(db, dbPaths.room(roomId)));
+      if (!snapshot.exists()) return;
+      const room = snapshot.val();
+      const count = room.players ? Object.keys(room.players).length : 0;
+      if (count > 0 || room.status !== 'waiting') return;
+
+      const updates = {};
+      ROOM_FIELDS.forEach((field) => {
+        updates[`${dbPaths.room(roomId)}/${field}`] = null;
       });
+      await update(ref(db), updates);
+    } catch (error) {
+      captureError(error, 'room-delete-empty');
+    }
+  },
+
+  updateRoomStatus: async (roomId, newStatus) => {
+    await set(ref(db, dbPaths.roomStatus(roomId)), newStatus);
+  },
+
+  /** 😜 ემოჯი-რეაქცია საკუთარ node-ზე; 2.5წმ-ში თვითონვე იწმინდება. */
+  sendReaction: async (roomId, uid, emoji) => {
+    const playerRef = ref(db, dbPaths.player(roomId, uid));
+    await update(playerRef, { reaction: emoji });
+    setTimeout(() => {
+      update(playerRef, { reaction: '' }).catch(() => {});
+    }, 2500);
+  },
+
+  requestRematch: async (roomId, requesterUid) => {
+    await update(ref(db, dbPaths.room(roomId)), {
+      rematchStatus: 'requested',
+      rematchRequester: requesterUid
+    });
+  },
+
+  declineRematch: async (roomId) => {
+    await update(ref(db, dbPaths.room(roomId)), {
+      rematchStatus: 'declined'
+    });
+  },
+
+  /** ↩️ საკუთარი რევანშ-მოთხოვნის გაუქმება (ლოდინში გაჭედვის საწინააღმდეგო). */
+  cancelRematch: async (roomId) => {
+    await update(ref(db, dbPaths.room(roomId)), {
+      rematchStatus: 'none',
+      rematchRequester: null
+    });
+  },
+
+  /**
+   * 🔄 რევანში ახალი ოთახით: ძველის გადაყენება სავსეა race-ებით (transient 'waiting'
+   * ხშირად coalesce-დება, ghost-მოთამაშეები რჩება) — ამის ნაცვლად ახალი ოთახი იქმნება
+   * და მისი კოდი ძველ ოთახში ეწერება; ორივე results-ეკრანი მას ხედავს და გადადის.
+   */
+  announceRematchRoom: async (oldRoomId, newRoomId) => {
+    await update(ref(db, dbPaths.room(oldRoomId)), {
+      rematchRoomId: newRoomId,
+      rematchStatus: 'none',
+      rematchRequester: null,
+    });
+  },
+
+  /** 🏳️ ფრეზე დანებება — გამარჯვება მოწინააღმდეგეს გადაეცემა. */
+  resolveTie: async (roomId, winnerUid) => {
+    await update(ref(db, dbPaths.room(roomId)), {
+      tieResolution: { winnerId: winnerUid, reason: 'surrender' }
+    });
   }
 };
 

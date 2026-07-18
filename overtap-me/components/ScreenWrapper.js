@@ -1,8 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, SafeAreaView, Platform, StatusBar, ImageBackground } from 'react-native';
 import BottomBannerAd from './BottomBannerAd';
-// [PURCHASES DISABLED - Not available in Georgia]
-// import PremiumService from '../services/PremiumService';
 
 // 🎨 თემატური ფონები — variant prop-ი აქამდე იგნორირებული იყო და ყველა ეკრანი ერთნაირი ჩანდა
 const BG_VARIANTS = {
@@ -13,11 +11,7 @@ const BG_VARIANTS = {
 };
 
 export default function ScreenWrapper({ children, style, variant }) {
-  // [PURCHASES DISABLED] — ads always show, premium check removed
-  // const [isPremium, setIsPremium] = useState(true);
-  // useEffect(() => {
-  //   PremiumService.isPremium().then(setIsPremium);
-  // }, []);
+  // [PURCHASES DISABLED] — IAP საქართველოში მიუწვდომელია; რეკლამა ყველას უჩანს
   const isPremium = false;
 
   const bgSource = BG_VARIANTS[variant] || BG_VARIANTS.universal;

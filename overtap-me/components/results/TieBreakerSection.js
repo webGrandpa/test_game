@@ -1,23 +1,24 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import CartoonButton from '../CartoonButton';
+import { t } from '../../utils/i18n';
 
 export default function TieBreakerSection({ onRematch, onGiveUp }) {
     return (
         <View style={styles.container}>
-            <Text style={styles.title}>STALEMATE DETECTED!</Text>
-            <Text style={styles.sub}>You cannot leave until a winner is decided!</Text>
-            
+            <Text style={styles.title}>{t('results.stalemateTitle')}</Text>
+            <Text style={styles.sub}>{t('results.stalemateSub')}</Text>
+
             <View style={styles.btnGroup}>
-                <CartoonButton 
-                    title="REMATCH" 
-                    onPress={onRematch} 
+                <CartoonButton
+                    title={t('results.rematch')}
+                    onPress={onRematch}
                     variant="success"
                     style={styles.halfBtn}
                 />
-                <CartoonButton 
-                    title="GIVE UP" 
-                    onPress={onGiveUp} 
+                <CartoonButton
+                    title={t('results.giveUp')}
+                    onPress={onGiveUp}
                     variant="danger"
                     style={styles.halfBtn}
                 />

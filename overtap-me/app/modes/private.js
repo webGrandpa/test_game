@@ -9,7 +9,6 @@ import {
   Platform,
   ScrollView,
   Keyboard,
-  Image,
 } from "react-native";
 import { useRouter } from "expo-router";
 import ScreenWrapper from "../../components/ScreenWrapper";
@@ -20,6 +19,9 @@ import { useAlert } from "../../context/AlertContext";
 import { raceWithTimeout } from "../../utils/promiseUtils";
 import SplitOption from "./ui/SplitOption";
 import ModeCard from "./ui/ModeCard";
+import BackToMenuButton from "../../components/BackToMenuButton";
+import { TIMINGS } from "../../constants/theme";
+import { t } from "../../utils/i18n";
 
 // 🖼️ ICONS
 const MODE_ICONS = {
@@ -27,23 +29,6 @@ const MODE_ICONS = {
   party: require("../../assets/images/modes/mode_party.png"),
   bill_split: require("../../assets/images/modes/mode_bill.png"),
 };
-
-// 💡 NEW HINTS CONFIGURATION
-const DUEL_HINTS = [
-  "Buy Dinner 🍔",
-  "Wash Dishes 🍽️",
-  "Pay for Coffee ☕",
-  "20 Pushups 💪",
-  "Clean Room 🧹",
-];
-
-const PARTY_HINTS = [
-  "Vibro Hand 🫨",
-  "Party King 👑",
-  "Overclicker 🤖",
-  "Fastest Finger 👆",
-  "Speed Demon 😈",
-];
 
 export default function PrivateModeScreen() {
   const router = useRouter();
@@ -62,15 +47,15 @@ export default function PrivateModeScreen() {
       selectedMode === "bill_split" &&
       (!billAmount || parseFloat(billAmount) <= 0)
     ) {
-      showAlert("Missing Amount", "Please enter the total bill amount.");
+      showAlert(t('modes.missingAmount'), t('modes.missingAmountMsg'));
       return;
     }
 
     // Default Logic if user types nothing
     let finalNote = customInput;
     if (!finalNote) {
-      if (selectedMode === "duel") finalNote = "Bragging Rights";
-      if (selectedMode === "party") finalNote = "The Champion";
+      if (selectedMode === "duel") finalNote = t('modes.defaultStake');
+      if (selectedMode === "party") finalNote = t('modes.defaultTitle');
     }
 
     setIsCreating(true);
@@ -85,7 +70,7 @@ export default function PrivateModeScreen() {
 
     try {
       // ⏳ ცუდ ინტერნეტზე უსასრულოდ რომ არ დაეკიდოს
-      const roomId = await raceWithTimeout(createPromise, 15000, "CREATE_TIMEOUT");
+      const roomId = await raceWithTimeout(createPromise, TIMINGS.NETWORK_TIMEOUT_MS, "CREATE_TIMEOUT");
 
       if (createIdRef.current !== createId) {
         // შექმნა გაუქმდა — ცარიელი ოთახი გავწმინდოთ
@@ -98,10 +83,10 @@ export default function PrivateModeScreen() {
       if (createIdRef.current !== createId) return;
       setIsCreating(false);
       showAlert(
-        "Error",
+        t('common.error'),
         error.message === "CREATE_TIMEOUT"
-          ? "Connection is slow. Check your internet and try again."
-          : "Could not create room."
+          ? t('common.connectionSlow')
+          : t('modes.createFailed')
       );
     }
   };
@@ -118,13 +103,11 @@ export default function PrivateModeScreen() {
   const isDuel = selectedMode === "duel";
   const isParty = selectedMode === "party";
 
-  const activeHints = isDuel ? DUEL_HINTS : PARTY_HINTS;
+  const activeHints = isDuel ? t('modes.duelHints') : t('modes.partyHints');
 
   // Dynamic Label & Placeholder
-  const inputLabel = isDuel ? "WHAT IS THE STAKE?" : "WINNER'S TITLE";
-  const inputPlaceholder = isDuel
-    ? "e.g. Loser buys dinner..."
-    : "e.g. The Tap King";
+  const inputLabel = isDuel ? t('modes.stakeLabel') : t('modes.titleLabel');
+  const inputPlaceholder = isDuel ? t('modes.stakePlaceholder') : t('modes.titlePlaceholder');
 
   return (
     <ScreenWrapper variant="home">
@@ -136,24 +119,24 @@ export default function PrivateModeScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.headerTitle}>PRIVATE ROOM</Text>
+          <Text style={styles.headerTitle}>{t('modes.privateTitle')}</Text>
 
           {/* 1. MODE SELECTION */}
           <View style={styles.glassContainer}>
             <View style={styles.grid}>
               <ModeCard
                 mode="duel"
-                title="DUEL"
+                title={t('modes.duel')}
                 icon={MODE_ICONS.duel}
-                subtitle="Private 1v1"
+                subtitle={t('modes.duelSub')}
                 selectedMode={selectedMode}
                 onSelect={setSelectedMode}
               />
               <ModeCard
                 mode="party"
-                title="PARTY"
+                title={t('modes.party')}
                 icon={MODE_ICONS.party}
-                subtitle="Group Fun"
+                subtitle={t('modes.partySub')}
                 selectedMode={selectedMode}
                 onSelect={setSelectedMode}
               />
@@ -161,9 +144,9 @@ export default function PrivateModeScreen() {
             <View style={{ marginTop: 8 }}>
               <ModeCard
                 mode="bill_split"
-                title="BILL SPLIT"
+                title={t('modes.billSplit')}
                 icon={MODE_ICONS.bill_split}
-                subtitle="Loser Pays"
+                subtitle={t('modes.billSplitSub')}
                 selectedMode={selectedMode}
                 onSelect={setSelectedMode}
               />
@@ -205,7 +188,7 @@ export default function PrivateModeScreen() {
           {/* 3. MONEY INPUT (Bill Split Only) */}
           {selectedMode === "bill_split" && (
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>TOTAL AMOUNT ($)</Text>
+              <Text style={styles.inputLabel}>{t('modes.totalAmount')}</Text>
               <TextInput
                 style={styles.moneyInput}
                 placeholder="0.00"
@@ -213,30 +196,31 @@ export default function PrivateModeScreen() {
                 keyboardType="numeric"
                 value={billAmount}
                 onChangeText={setBillAmount}
+                accessibilityLabel={t('modes.totalAmount')}
               />
 
               <Text style={[styles.inputLabel, { marginTop: 20 }]}>
-                SPLIT METHOD
+                {t('modes.splitMethod')}
               </Text>
               <View style={styles.splitRow}>
                 <SplitOption
                   id="standard"
-                  title="Regular"
-                  desc="More Taps = Less Pay"
+                  title={t('modes.splitRegular')}
+                  desc={t('modes.splitRegularDesc')}
                   selected={selectedSplit}
                   onSelect={setSelectedSplit}
                 />
                 <SplitOption
                   id="winner_free"
-                  title="Winner Free"
-                  desc="1st Place Pays $0"
+                  title={t('modes.splitWinnerFree')}
+                  desc={t('modes.splitWinnerFreeDesc')}
                   selected={selectedSplit}
                   onSelect={setSelectedSplit}
                 />
                 <SplitOption
                   id="loser_all"
-                  title="Loser Pays"
-                  desc="Last Place Pays All"
+                  title={t('modes.splitLoserAll')}
+                  desc={t('modes.splitLoserAllDesc')}
                   selected={selectedSplit}
                   onSelect={setSelectedSplit}
                 />
@@ -247,17 +231,12 @@ export default function PrivateModeScreen() {
           {/* 4. FOOTER ACTIONS */}
           <View style={styles.footer}>
             <CartoonButton
-              title={isCreating ? "CREATING..." : "CREATE ROOM"}
+              title={isCreating ? t('modes.creatingBtn') : t('modes.createButton')}
               onPress={handleCreate}
               style={{ opacity: isCreating ? 0.7 : 1 }}
             />
 
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-            >
-              <Text style={styles.backButtonText}>BACK TO MENU</Text>
-            </TouchableOpacity>
+            <BackToMenuButton />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -265,7 +244,7 @@ export default function PrivateModeScreen() {
       <ModeLoader
         visible={isCreating}
         mode={selectedMode}
-        message="CREATING ROOM"
+        message={t('modes.creatingRoom')}
         onCancel={handleCancelCreate}
       />
     </ScreenWrapper>
@@ -346,13 +325,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   footer: { marginTop: 5, width: "100%", alignItems: "center" },
-  backButton: { marginTop: 20, padding: 10 },
-  backButtonText: {
-    fontWeight: "bold",
-    fontSize: 14,
-    letterSpacing: 1,
-    textDecorationLine: "underline",
-    top: -20,
-    color: "rgba(88, 87, 87, 0.80)"
-  },
 });

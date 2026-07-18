@@ -2,7 +2,7 @@
   "expo": {
     "name": "Overtap",
     "slug": "overtap-me",
-    "version": "1.9.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon_foreground.png",
     "scheme": "overtapme",
@@ -28,7 +28,7 @@
       }
     },
     "android": {
-      "versionCode": 19,
+      "versionCode": 20,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon_foreground.png",
         "backgroundColor": "#4FACFE"
@@ -38,11 +38,6 @@
         "android.permission.INTERNET",
         "com.google.android.gms.permission.AD_ID"
       ]
-    },
-    "web": {
-      "bundler": "metro",
-      "output": "static",
-      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -63,8 +58,16 @@
           }
         }
       ],
-      "expo-web-browser",
-      "@sentry/react-native"
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "@sentry/react-native",
+      "expo-localization",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

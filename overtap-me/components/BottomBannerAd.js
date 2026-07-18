@@ -9,7 +9,7 @@ try {
   const mobileAds = require('react-native-google-mobile-ads');
   BannerAd = mobileAds.BannerAd;
   BannerAdSize = mobileAds.BannerAdSize;
-} catch (error) {
+} catch {
   console.log('AdMob not available (Expo Go detected)');
 }
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { t } from '../../utils/i18n';
 
 export default function BillReceipt({ calculatedPlayers, totalBill }) {
     return (
@@ -8,16 +9,16 @@ export default function BillReceipt({ calculatedPlayers, totalBill }) {
                {[1,2,3,4,5,6].map(i => <View key={i} style={styles.hole} />)}
             </View>
 
-            <Text style={styles.receiptHeader}>DINNER BILL</Text>
+            <Text style={styles.receiptHeader}>{t('results.dinnerBill')}</Text>
             <Text style={styles.receiptDate}>{new Date().toLocaleDateString()}</Text>
             
             <View style={styles.dashedLine} />
 
             {/* HEADER ROW */}
             <View style={styles.headerRow}>
-                <Text style={styles.thLeft}>PLAYER</Text>
-                <Text style={styles.thCenter}>TAPS</Text>
-                <Text style={styles.thRight}>PAYS</Text>
+                <Text style={styles.thLeft}>{t('results.playerCol')}</Text>
+                <Text style={styles.thCenter}>{t('results.tapsCol')}</Text>
+                <Text style={styles.thRight}>{t('results.paysCol')}</Text>
             </View>
 
             {/* PLAYER LIST */}
@@ -47,7 +48,7 @@ export default function BillReceipt({ calculatedPlayers, totalBill }) {
             <View style={styles.dashedLine} />
 
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>TOTAL</Text>
+              <Text style={styles.totalLabel}>{t('results.total')}</Text>
               <Text style={styles.totalValue}>${totalBill}</Text>
             </View>
         </View>

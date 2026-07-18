@@ -44,3 +44,6 @@ yarn-error.*
 
 expo-env.d.ts
 # @end expo-cli
+# env secrets (Sentry DSN)
+.env
+.env.*
