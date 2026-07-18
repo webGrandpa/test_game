@@ -3,8 +3,9 @@ import { View, StyleSheet, SafeAreaView, Platform, StatusBar, ImageBackground } 
 import BottomBannerAd from './BottomBannerAd';
 
 // 🎨 თემატური ფონები — variant prop-ი აქამდე იგნორირებული იყო და ყველა ეკრანი ერთნაირი ჩანდა
+// მთავარ გვერდზე განზრახ ძველი (უნივერსალური) ფონია — bg_home.jpeg-ის ვიზუალი არ მოეწონა მომხმარებელს
 const BG_VARIANTS = {
-  home:       require('../assets/images/bg_home.jpeg'),
+  home:       require('../assets/images/bg_universal.jpeg'),
   blue:       require('../assets/images/bg_duel.jpeg'),
   bill_split: require('../assets/images/bg_bill.jpeg'),
   universal:  require('../assets/images/bg_universal.jpeg'),
