@@ -35,6 +35,7 @@ export default function ResultsScreen() {
   const latestResultRef = useRef(null); // ბოლო snapshot-ის { gameMode, sortedPlayers }
   const isExitingRef = useRef(false);   // 🚪 გასვლა დაწყებულია — listener-ის ნავიგაცია ითიშება
   const roomDataRef = useRef(null);     // BackHandler-ის closure-ისთვის (state იქ გაყინულია)
+  const rematchNavRef = useRef(false);  // 🚦 rematch-ლობიში მხოლოდ ერთხელ გადავდივართ
 
   const { showInterstitialAd } = useInterstitialAd();
 
@@ -64,6 +65,17 @@ export default function ResultsScreen() {
             await RankService.updateRank(myPlayerIdRef.current, points);
         }
      } catch (error) { console.warn('Rank update error:', error); }
+  }
+
+  // 🚦 ერთჯერადი ნავიგაცია rematch-ლობიში. აქ ორი გზა იყრის თავს: listener-ი
+  // (announceRematchRoom-ის ლოკალური ექო მყისვე უვარდება) და handleRematch-ის
+  // საკუთარი replace. ორივე რომ გასულიყო, lobby ორჯერ მაუნთდებოდა — პირველი
+  // ინსტანციის cancel-cleanup მეორის player-ჩანაწერს შლიდა (uid ერთია!) და
+  // deleteRoomIfEmpty ახალ ოთახსაც აქრობდა → ROOM_NOT_FOUND/ROOM_FULL.
+  function goToRematchLobby(newRoomId) {
+    if (rematchNavRef.current || isExitingRef.current) return;
+    rematchNavRef.current = true;
+    router.replace(`/lobby/${newRoomId}`);
   }
 
   const handleExit = () => {
@@ -102,8 +114,8 @@ export default function ResultsScreen() {
 
         // 🚨 REMATCH? — ახალი ოთახის კოდი მუდმივი ველია (transient 'waiting'-ისგან
         // განსხვავებით coalesce-ს ვერ დაეკარგება); ორივე მოთამაშე მასზე გადადის
-        if (data.rematchRoomId && !isExitingRef.current) {
-            router.replace(`/lobby/${data.rematchRoomId}`);
+        if (data.rematchRoomId) {
+            goToRematchLobby(data.rematchRoomId);
             return;
         }
 
@@ -194,7 +206,7 @@ export default function ResultsScreen() {
               room.gameMode, room.totalBill || 0, room.customStake || '', room.splitMethod || 'standard'
           );
           await RoomService.announceRematchRoom(id, newRoomId);
-          router.replace(`/lobby/${newRoomId}`);
+          goToRematchLobby(newRoomId);
       } catch (error) {
           console.warn('Rematch failed:', error);
       }
